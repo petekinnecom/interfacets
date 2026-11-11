@@ -4,21 +4,21 @@ module Interfacets
   module Client
     module Channels
       class Audio
-        include Channels::Base
+        include(Channels::Base)
 
         type("interfacets:audio")
 
         class Builder
-          attr_reader :event, :callbacks
-          attr_accessor :entity
+          attr_accessor(:entity)
 
+          attr_reader(:event, :callbacks)
           def initialize
             @event = {}
             @callbacks = {}
           end
 
           def flush_event
-            @event.tap { @event = {} }
+            event.tap { @event = {} }
           end
 
           def play(sounds, reset_offset: false)
@@ -33,12 +33,12 @@ module Interfacets
               type: "load",
               payload: audios,
             }
-            @callbacks[id] = block
+            callbacks[id] = block
           end
 
           def request_mic(&block)
             id = SecureRandom.uuid
-            @callbacks[id] = block
+            callbacks[id] = block
             @event = {
               id:,
               type: "request-mic",
@@ -48,7 +48,7 @@ module Interfacets
 
           def start_recording(&block)
             id = SecureRandom.uuid
-            @callbacks[id] = block
+            callbacks[id] = block
             @event = {
               id:,
               type: "start-record",
@@ -58,7 +58,7 @@ module Interfacets
 
           def stop_recording(&block)
             id = SecureRandom.uuid
-            @callbacks[id] = block
+            callbacks[id] = block
             @event = {
               id:,
               type: "stop-record",
@@ -88,12 +88,15 @@ module Interfacets
           if event["payload"].nil? || event["payload"].empty?
             entity.instance_exec(&callback) if callback
           elsif callback
-            entity.instance_exec(event.fetch("payload"), &callback)
+            entity.instance_exec(
+              event.fetch("payload"),
+              &callback
+            )
           end
         end
 
         def result
-          { streams: { default: @builder.flush_event } }
+          { streams: { default: builder.flush_event } }
         end
       end
     end

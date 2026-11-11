@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-# rubocop:disable Style/MissingRespondToMissing
 original_verbose = $VERBOSE
 $VERBOSE = nil
 
@@ -20,20 +19,20 @@ class InterfacetsLogger
     warn: 2,
     error: 3,
     fatal: 4
-  }.freeze
+  }
 
-  attr_accessor :level
+  attr_accessor(:level)
   def initialize(level: :info)
     @level = LEVELS[level] || LEVELS[:info]
   end
 
-  # Meta-program the logging methods
   LEVELS.each do |method_name, level_value|
     define_method(method_name) do |message|
-      puts "#{method_name.to_s.upcase}: #{message}" if level_value >= @level
+      puts(
+        "#{method_name.to_s.upcase}: #{message}"
+      ) if level_value >= level
     end
   end
-
 end
 
 $VERBOSE = original_verbose
@@ -42,7 +41,7 @@ module Interfacets
   module Client
     module Assets
       class << self
-        attr_reader :loader
+        attr_reader(:loader)
 
         def logger
           $asset_logger ||= InterfacetsLogger.main
@@ -58,31 +57,48 @@ module Interfacets
             .join("\n")
             .then { TOP_LEVEL_BINDING.eval(_1) }
 
+          @loader.done_bootstrapping!
           Assets.logger.debug("done bootstrapping")
 
           assets.fetch("fs_map").each_key do |path|
             Assets.logger.debug("planned load: #{path}")
             @loader.load_path(path)
           end
+
+          @loader.replay_all_inherited_hooks
         end
       end
 
       class Loader
-        attr_reader :assets
+        attr_reader(
+          :assets,
+          :loaded_classes,
+          :loaded_paths,
+          :bootstrapping
+        )
         def initialize(assets)
           @assets = assets
           @loaded_classes = {}
           @loaded_paths = {}
+          @bootstrapping = true
+        end
+
+        def done_bootstrapping!
+          @bootstrapping = false
+        end
+
+        def bootstrapping?
+          @bootstrapping
         end
 
         def path_loaded?(path)
-          @loaded_paths.key?(path)
+          loaded_paths.key?(path)
         end
 
         def load_path(path)
-          return if @loaded_paths.key?(path)
+          return if path_loaded?(path)
 
-          @loaded_paths[path] = true
+          loaded_paths[path] = true
 
           Assets.logger.debug("loading: #{path}")
 
@@ -91,13 +107,14 @@ module Interfacets
         end
 
         def loaded?(klass)
-          @loaded_classes.key?(klass)
+          loaded_classes.key?(klass)
         end
 
         def load(klass)
+          return if bootstrapping?
           return if loaded?(klass)
 
-          @loaded_classes[klass] = true
+          loaded_classes[klass] = true
 
           return if klass.name.nil?
 
@@ -111,11 +128,38 @@ module Interfacets
             }
         end
 
-        private
+        def replay_all_inherited_hooks
+          classes = []
 
-        def scaffolding
-          @scaffolding ||= assets.fetch("scaffolding")
+          Object.constants.each do |const_name|
+            begin
+              const = Object.const_get(const_name)
+              classes << const if const.is_a?(Class)
+            rescue NameError
+              nil
+            end
+          end
+
+          const_map.each_key do |klass_name|
+            begin
+              const = Object.const_get(klass_name)
+              classes << const if const.is_a?(Class)
+            rescue NameError
+              nil
+            end
+          end
+
+          # Every file is loaded by now. Marking the classes loaded stops
+          # AutoloadHook#inherited from re-dispatching (and so running the
+          # hook a second time) when it sees a class it has not loaded yet.
+          classes.uniq!
+          classes.each { loaded_classes[_1] = true }
+
+          # MRI runs `inherited` once per direct subclass, parents first.
+          classes.sort_by { _1.ancestors.size }.each { _1.superclass&.send(:inherited, _1) }
         end
+
+        private
 
         def fs_map
           @fs_map ||= assets.fetch("fs_map")
@@ -128,7 +172,7 @@ module Interfacets
 
       module AutoloadHook
         def extend_object(o)
-          if Assets.loader.loaded?(self)
+          if Assets.loader.nil? || Assets.loader.bootstrapping? || Assets.loader.loaded?(self)
             super
           else
             Assets.loader.load(self)
@@ -137,7 +181,7 @@ module Interfacets
         end
 
         def inherited(mod)
-          if Assets.loader.loaded?(self)
+          if Assets.loader.nil? || Assets.loader.bootstrapping? || Assets.loader.loaded?(self)
             super
           else
             Assets.loader.load(self)
@@ -146,7 +190,7 @@ module Interfacets
         end
 
         def append_features(mod)
-          if Assets.loader.loaded?(self)
+          if Assets.loader.nil? || Assets.loader.bootstrapping? || Assets.loader.loaded?(self)
             super
           else
             Assets.loader.load(self)
@@ -154,57 +198,26 @@ module Interfacets
           end
         end
 
-        # def included(mod)
-          # Assets.logger.debug("included: #{self.name} into #{mod.name}")
-        #   unless Assets.loader.loaded?(self)
-        #     Assets.loader.load(self)
-        #     send(:included, mod)
-        #   else
-        #     super
-        #   end
-        # end
-
-        # def extended(mod)
-          # Assets.logger.debug("extended: #{mod.name}")
-        #   unless Assets.loader.loaded?(self)
-          #   Assets.logger.debug("loaded: #{self}, now extending")
-        #     Assets.loader.load(self)
-        #     send(:extended, mod)
-        #   else
-          #   Assets.logger.debug("already loaded: #{self}, not extending")
-        #     super
-        #   end
-        # end
-
-        # def prepended(mod)
-        #   unless Assets.loader.loaded?(self)
-        #     Assets.loader.load(self)
-        #     send(:prepended, mod)
-        #   else
-        #     super
-        #   end
-        # end
-
-        # don't think this is needed
-        # def const_missing(const_name)
-        #   if Assets.loader.loaded?(self)
-        #     super
-        #   else
-        #     Assets.loader.load(self)
-        #     const_get(const_name)
-        #   end
-        # end
-
-        def method_missing(meth, *a, **p, &)
-          if Assets.loader.loaded?(self)
+        def const_missing(const_name)
+          if Assets.loader.nil? || Assets.loader.bootstrapping? || Assets.loader.loaded?(self)
             super
           else
             Assets.loader.load(self)
-            send(meth, *a, **p, &)
+            const_get(const_name)
           end
         end
+
+        # rubocop:disable Style/ArgumentsForwarding, Naming/BlockForwarding
+        def method_missing(meth, *args, **opts, &block)
+          if Assets.loader.nil? || Assets.loader.bootstrapping? || Assets.loader.loaded?(self)
+            super
+          else
+            Assets.loader.load(self)
+            send(meth, *args, **opts, &block)
+          end
+        end
+        # rubocop:enable Style/ArgumentsForwarding, Naming/BlockForwarding
       end
     end
   end
 end
-# rubocop:enable Style/MissingRespondToMissing

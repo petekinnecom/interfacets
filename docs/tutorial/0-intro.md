@@ -5,9 +5,12 @@
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)
 
 <br/>
 
@@ -99,7 +102,7 @@ Methods:
 
 - `id`, `id=` stored in memory, from attribute in "entity_base" block
 - `name`, `name=` stored in memory, from attribute in "entity_base" block
-- `save`, `after_save` from server action in "entity_base" block
+- `save` from server action (run code on the reply with `after(:save) { ... }` in "client_entity") in "entity_base" block
 - `greeting`, from method definition in client block
 
 These methods are all available to be used in the view. When the `save` method is invoked, the client entity will be serialized and shipped to the backend.
@@ -112,6 +115,15 @@ Methods:
 - `name`, `name=` delegated to record, from attribute in "entity_base" block
 - `save` delegated to record, from server action in "entity_base" block
 
+### Accessors have no default values
+
+An accessor declares what crosses the wire between server and client; its value comes from the underlying record. There is no `default:` option. If a record can return `nil` where the view needs something else, define a custom getter on the server:
+
+```ruby
+accessor :status, getter: -> { store.status || "pending" }
+```
+
+To give a newly built item initial values on the client, see [`on_build`](2-collections-and-associations.md#initial-values-for-built-items-on_build).
 
 ## Handling user actions
 
@@ -186,6 +198,9 @@ When you define your view, you specify which "channel" you are rendering to. Eac
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)

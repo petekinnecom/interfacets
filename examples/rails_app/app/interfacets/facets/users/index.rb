@@ -1,4 +1,4 @@
-require "ostruct"
+# frozen_string_literal: true
 
 module Facets
   module Users

@@ -3,20 +3,24 @@
 module Interfacets
   module Server
     class BasicRouter
+      # Raised when no configured path (and no default) matches the url.
+      class NotFound < RuntimeError; end
+
       class Evaluator
-        attr_reader :bus
+        attr_reader(:bus)
         def initialize(bus:)
           @bus = bus
         end
 
         def call(klass:, id:, query:, resolved_path:)
-          klass.server_entity_class
-            .find_for_basic_routing(id, query:, bus: bus)
+          klass
+            .server_entity_class
+            .find_for_basic_routing(id, query:, bus:)
             .tap { _1.entity.api_path = resolved_path }
         end
       end
 
-      attr_reader :paths, :bus, :default
+      attr_reader(:paths, :bus, :default)
       def initialize(bus:, paths:, default: nil)
         @bus = bus
         @paths = paths
@@ -25,28 +29,34 @@ module Interfacets
 
       def call(url, query: {})
         path = normalize(url)
+        route_path, id, resolved_path = route_for(path)
 
+        evaluator.call(
+          klass: klass_for(route_path),
+          id:,
+          query:,
+          resolved_path:
+        )
+      end
+
+      # Returns [configured path, record id, resolved path]
+      def route_for(path)
         if path.nil? && default
-          klass = klass_for(default)
-          return evaluator.call(klass:, id: nil, query:, resolved_path: default)
-        end
-
-        if normalized_paths.key?(path)
-          klass = klass_for(path)
-
-          evaluator.call(klass:, id: nil, query:, resolved_path: path)
+          [default, nil, default]
+        elsif normalized_paths.key?(path)
+          [path, nil, path]
         else
           *parts, id = path.split("/")
-          resolved_base_path = parts.join("/")
+          base_path = parts.join("/")
 
-          if normalized_paths.key?(resolved_base_path)
-            klass = klass_for(resolved_base_path)
-            evaluator.call(klass:, id:, query:, resolved_path: path)
+          if normalized_paths.key?(base_path)
+            [base_path, id, path]
           elsif default
-            klass = klass_for(default)
-            evaluator.call(klass:, id: nil, query:, resolved_path: default)
+            [default, nil, default]
           else
-            raise "unhandled route: #{path}"
+            raise(
+              NotFound.new("unhandled route: #{path}")
+            )
           end
         end
       end

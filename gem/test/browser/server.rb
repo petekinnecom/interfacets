@@ -16,12 +16,9 @@ class TestAppServer
   def server_thread
     @server_thread ||=
       Thread.new do
-        # logger = Logger.new("./log/test.log")
-        # logger.level = Logger::DEBUG
         Rackup::Handler::WEBrick.run(
           app,
           Port: port,
-          # Logger: logger,
         )
       end
   end

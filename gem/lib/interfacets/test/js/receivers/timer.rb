@@ -5,11 +5,15 @@ module Interfacets
     module Js
       module Receivers
         class Timer
-          include Enumerable
+          include(Enumerable)
 
           class Registration
-            attr_reader :ms, :response_payload, :dispatch
-
+            attr_reader(
+              :ms,
+              :response_payload,
+              :dispatch,
+              :notified
+            )
             def initialize(ms:, response_payload:, dispatch:)
               @ms = ms
               @response_payload = response_payload
@@ -18,13 +22,13 @@ module Interfacets
             end
 
             def notify
-              return if @notified
-              @dispatch.call({ payload: response_payload })
+              return if notified
+              dispatch.call({ payload: response_payload })
               @notified = true
             end
           end
 
-          attr_reader :name, :registrations
+          attr_reader(:name, :registrations)
           def initialize(name:)
             @name = name
             @registrations = []
@@ -63,8 +67,8 @@ module Interfacets
             registrations.last
           end
 
-          def each(&block)
-            registrations.each(&block)
+          def each(&)
+            registrations.each(&)
           end
 
           def clear

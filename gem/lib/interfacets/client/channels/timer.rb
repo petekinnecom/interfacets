@@ -4,20 +4,19 @@ module Interfacets
   module Client
     module Channels
       class Timer
-        include Channels::Base
+        include(Channels::Base)
 
         type("interfacets:timer")
 
         class Builder
-          attr_reader :event, :callbacks
-
+          attr_reader(:event, :callbacks)
           def initialize
             @event = {}
             @callbacks = {}
           end
 
           def flush_event
-            @event.tap { @event = {} }
+            event.tap { @event = {} }
           end
 
           def callback(in_ms:, &block)
@@ -32,18 +31,20 @@ module Interfacets
           @builder ||= Builder.new
         end
 
-        def builder(stream = "defualt")
+        def builder(stream = "default")
           @builder
         end
 
         def handle(event:, entity:, **)
           callback_id = event.dig("payload", "id")
-          entity.instance_exec(&builder.callbacks.fetch(callback_id))
+          entity.instance_exec(
+            &builder.callbacks.fetch(callback_id)
+          )
           builder.callbacks.delete(callback_id)
         end
 
         def result
-          { streams: { default: @builder.flush_event } }
+          { streams: { default: builder.flush_event } }
         end
       end
     end

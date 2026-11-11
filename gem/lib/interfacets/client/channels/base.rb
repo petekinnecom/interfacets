@@ -4,9 +4,9 @@ module Interfacets
   module Client
     module Channels
       module Base
-        extend ActiveSupport::Concern
+        extend(ActiveSupport::Concern)
 
-        attr_reader :id
+        attr_reader(:id)
 
         def initialize(id:)
           @id = id

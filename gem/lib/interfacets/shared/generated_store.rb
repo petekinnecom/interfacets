@@ -4,17 +4,47 @@ module Interfacets
   module Shared
     class GeneratedStore
       class Constructor
-        def self.call(entity_class)
+        def self.call(entity_class, klasses: nil)
           klass = Class.new(GeneratedStore) do
             define_singleton_method(:name) { "#{entity_class.name}.GeneratedStore" }
           end
 
-          entity_class.accessors.each do |name, spec|
-            klass.accessor(name)
+          all_accessors = entity_class.accessors.dup
+          all_associations = entity_class.associations.dup
+          all_actions = entity_class.actions.dup
+
+          if klasses
+            klasses.values.each do |sub|
+              all_accessors.merge!(sub.accessors)
+              all_associations.merge!(sub.associations)
+              all_actions.merge!(sub.actions)
+            end
           end
 
-          entity_class.associations.each do |name, spec|
-            sub_class = call(spec.klass)
+          all_accessors.each_key { klass.accessor(_1) }
+
+          all_associations.each do |name, spec|
+            sub_klasses = spec.respond_to?(:klasses) ? spec.klasses : nil
+            sub_class = call(
+              spec.klass,
+              klasses: sub_klasses
+            )
+
+            if spec.respond_to?(:polymorphic_key) && spec.polymorphic_key &&
+               spec.polymorphic_key != Entities::Specs::NOT_PASSED.to_s
+              sub_klasses&.each do |type, sub_facet|
+                next if sub_facet.accessors.key?(spec.polymorphic_key.to_s)
+
+                raise(
+                  ArgumentError.new(
+                    "Polymorphic type #{type.inspect} of association '#{name}' must declare " \
+                    "accessor(:#{spec.polymorphic_key}) (the polymorphic_key), " \
+                    "or the client cannot pick its facet"
+                  )
+                )
+              end
+              sub_class.accessor(spec.polymorphic_key)
+            end
 
             if spec.type == :reference
               klass.association(name, klass: sub_class)
@@ -23,13 +53,16 @@ module Interfacets
             end
           end
 
-          entity_class.actions.each do |name, spec|
+          all_actions.each_key do |name|
             klass.define_method(name) do |entity:|
               Client::System
                 .current_bus
                 .channel("interfacets:api")
                 .builder
-                .submit(name, nesting: entity.entity_nesting)
+                .submit(
+                  name,
+                  nesting: entity.entity_nesting
+                )
             end
           end
 
@@ -37,8 +70,8 @@ module Interfacets
         end
       end
 
-      class Handler
-        attr_reader :store, :spec
+      class Association
+        attr_reader(:store, :spec)
         def initialize(store:, spec:)
           @store = store
           @spec = spec
@@ -63,34 +96,31 @@ module Interfacets
         end
       end
 
+      class Spec
+        attr_reader(:name, :klass, :type)
+        def initialize(name:, klass:, type:)
+          @name = name
+          @klass = klass
+          @type = type
+        end
+      end
 
       class << self
-        def construct(...)
-          Constructor.call(...)
+        # rubocop:disable Style/ArgumentsForwarding, Naming/BlockForwarding
+        def construct(*args, **opts, &block)
+          Constructor.call(*args, **opts, &block)
         end
-
-        class Spec
-          attr_reader(:name, :klass, :type)
-          def initialize(name:, klass:, type:)
-            @name = name
-            @klass = klass
-            @type = type
-          end
-
-          def build
-            spec.klass.new
-          end
-        end
+        # rubocop:enable Style/ArgumentsForwarding, Naming/BlockForwarding
 
         def accessor(name)
           name = name.to_s
 
           define_method(name) do
-            @attributes[name]
+            attributes[name]
           end
 
           define_method("#{name}=") do |val|
-            @attributes[name] = val
+            attributes[name] = val
           end
         end
 
@@ -104,24 +134,30 @@ module Interfacets
           )
 
           define_method(name) do
-            @attributes[name]
+            attributes[name]
           end
 
           define_method("#{name}=") do |val|
-            @attributes[name] = val
+            attributes[name] = val
           end
         end
 
-        def collection(*args, **params)
-          association(*args, **params, type: :collection)
+        # rubocop:disable Style/ArgumentsForwarding
+        def collection(*args, **opts)
+          association(
+            *args,
+            **opts,
+            type: :collection
+          )
         end
+        # rubocop:enable Style/ArgumentsForwarding
 
         def associations
           @associations ||= {}
         end
       end
 
-      attr_accessor :attributes
+      attr_accessor(:attributes)
       def initialize
         @attributes = {
           "internal_entity_id" => SecureRandom.uuid
@@ -137,13 +173,12 @@ module Interfacets
           self
             .class
             .associations
-            .map { |name, spec| [name, Handler.new(store: self, spec:)] }
+            .map { |name, spec| [name, Association.new(store: self, spec:)] }
             .to_h
         )
 
-        @association_handlers.fetch(name)
+        @association_handlers.fetch(name.to_s)
       end
-
     end
   end
 end

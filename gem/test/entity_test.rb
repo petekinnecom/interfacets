@@ -1,19 +1,25 @@
 # frozen_string_literal: true
 
-require_relative "./test_helper"
+require_relative("./test_helper")
 
 module Interfacets
   class EntityTest < InterfacetsTest
 
     MANIFEST_BLOCK = ->(*) {
-      role(:manifest)
+      entity_role(:manifest)
 
       accessor(:first_name)
       accessor(:last_name)
-      accessor(:tos_agreed, accepted_by: :server)
+      accessor(
+        :tos_agreed,
+        accepted_by: :server
+      )
       action(:after_load)
       action(:save, accepted_by: :server)
-      action(:after_save, accepted_by: :client)
+      action(
+        :after_save,
+        accepted_by: :client
+      )
 
       reference(:phone_number) do
         accessor(:value)
@@ -22,7 +28,10 @@ module Interfacets
       collection(:hats) do
         accessor(:id)
         accessor(:name)
-        action(:nested_save, accepted_by: :server)
+        action(
+          :nested_save,
+          accepted_by: :server
+        )
         server_action(:nested_server_action)
       end
 
@@ -32,7 +41,7 @@ module Interfacets
     }
 
     CLIENT_BLOCK = ->(*) {
-      role(:client)
+      entity_role(:client)
 
       reference(:phone_number)
       collection(:hats)
@@ -45,9 +54,12 @@ module Interfacets
     }
 
     SERVER_BLOCK = ->(*) {
-      role(:server)
+      entity_role(:server)
 
-      reference(:phone_number, builder: -> { PhoneNumber.new })
+      reference(
+        :phone_number,
+        builder: -> { PhoneNumber.new }
+      )
       collection(:hats, builder: -> { Hat.new }) do
         def full_name
           "full_name: #{name}"
@@ -89,7 +101,10 @@ module Interfacets
     )
 
     def setup
-      shared_klass = Class.new(Shared::Entity, &MANIFEST_BLOCK)
+      shared_klass = Class.new(
+        Shared::Entity,
+        &MANIFEST_BLOCK
+      )
 
       client_klass = Class.new(Shared::Entity) do
         self.manifest = shared_klass
@@ -136,8 +151,10 @@ module Interfacets
       )
     end
 
-    def test_filters_actions
-      assert_raises Shared::Entities::Bus::InvalidAction do
+    def test_bus__filters_actions
+      assert_raises(
+        Shared::Entities::Bus::InvalidAction
+      ) do
         @server_bridge
           .serialize(
             to: "client",
@@ -146,7 +163,9 @@ module Interfacets
           )
       end
 
-      assert_raises Shared::Entities::Bus::InvalidAction do
+      assert_raises(
+        Shared::Entities::Bus::InvalidAction
+      ) do
         event = (
           @client_bridge
             .serialize(
@@ -163,7 +182,7 @@ module Interfacets
       end
     end
 
-    def test_attribute_flow
+    def test_entity__attribute_flow
       init_event = (
         @server_bridge
           .serialize(
@@ -176,16 +195,40 @@ module Interfacets
 
       @client_bridge.handle(event: init_event)
 
-      assert_equal "first_name_value", @client_entity.first_name
-      assert_equal "last_name_value", @client_entity.last_name
-      assert_equal "first_name_value last_name_value", @client_entity.full_name
-      assert_equal "111", @client_entity.phone_number.value
-      assert_equal ["hat_1", "hat_2"], @client_entity.hats.map(&:name)
+      assert_equal(
+        "first_name_value",
+        @client_entity.first_name
+      )
+      assert_equal(
+        "last_name_value",
+        @client_entity.last_name
+      )
+      assert_equal(
+        "first_name_value last_name_value",
+        @client_entity.full_name
+      )
+      assert_equal(
+        "111",
+        @client_entity.phone_number.value
+      )
+      assert_equal(
+        ["hat_1", "hat_2"],
+        @client_entity.hats.map(&:name)
+      )
 
       @client_entity.first_name = "first_name_value_2"
-      assert_equal "first_name_value_2", @client_entity.first_name
-      assert_equal "last_name_value", @client_entity.last_name
-      assert_equal "first_name_value_2 last_name_value", @client_entity.full_name
+      assert_equal(
+        "first_name_value_2",
+        @client_entity.first_name
+      )
+      assert_equal(
+        "last_name_value",
+        @client_entity.last_name
+      )
+      assert_equal(
+        "first_name_value_2 last_name_value",
+        @client_entity.full_name
+      )
 
       assert_equal(
         ["full_name: hat_1", "full_name: hat_2"],
@@ -205,10 +248,19 @@ module Interfacets
       )
 
       @server_bridge.handle(event: save_event)
-      assert_equal "first_name_value_2", @server_entity.first_name
-      assert_equal "last_name_value", @server_entity.last_name
-      assert_equal "222", @server_entity.phone_number.value
-      assert @server_store.saved
+      assert_equal(
+        "first_name_value_2",
+        @server_entity.first_name
+      )
+      assert_equal(
+        "last_name_value",
+        @server_entity.last_name
+      )
+      assert_equal(
+        "222",
+        @server_entity.phone_number.value
+      )
+      assert(@server_store.saved)
 
       save_response = (
         @server_bridge
@@ -223,21 +275,21 @@ module Interfacets
       @client_bridge.handle(event: save_response)
     end
 
-    def test_attributes_accepted_by
+    def test_accessor__accepted_by
       @client_entity.tos_agreed = true
 
       @client_bridge
         .serialize(
           to: "server",
           action: "save",
-            nesting: @client_entity.entity_nesting,
+          nesting: @client_entity.entity_nesting,
         )
         .then { H.j(_1) }
-        .then {
+        .then do
           @server_bridge.handle(event: _1)
-        }
+        end
 
-      assert @server_store.tos_agreed
+      assert(@server_store.tos_agreed)
 
       @server_store.tos_agreed = "some value"
 
@@ -248,14 +300,14 @@ module Interfacets
           nesting: @server_entity.entity_nesting,
         )
         .then { H.j(_1) }
-        .then {
+        .then do
           @client_bridge.handle(event: _1)
-        }
+        end
 
-      assert_equal true, @client_store.tos_agreed
+      assert_equal(true, @client_store.tos_agreed)
     end
 
-    def test_deleting_and_creating_an_association
+    def test_reference__deleting_and_creating
       # Initialize client with server state
       init_event = (
         @server_bridge
@@ -270,12 +322,15 @@ module Interfacets
       @client_bridge.handle(event: init_event)
 
       # Verify initial association exists
-      refute_nil @client_entity.phone_number
-      assert_equal "111", @client_entity.phone_number.value
+      refute_nil(@client_entity.phone_number)
+      assert_equal(
+        "111",
+        @client_entity.phone_number.value
+      )
 
       # Client destroys the association by setting it to nil
       @client_entity.phone_number = nil
-      assert_nil @client_entity.phone_number
+      assert_nil(@client_entity.phone_number)
 
       # Send deletion to server
       save_event = (
@@ -291,14 +346,17 @@ module Interfacets
       @server_bridge.handle(event: save_event)
 
       # Verify server association is destroyed
-      assert_nil @server_entity.phone_number
+      assert_nil(@server_entity.phone_number)
 
       # Server creates a new association
       new_phone = @server_entity.association(:phone_number).build
       new_phone.value = "333"
       @server_entity.phone_number = new_phone
-      refute_nil @server_entity.phone_number
-      assert_equal "333", @server_entity.phone_number.value
+      refute_nil(@server_entity.phone_number)
+      assert_equal(
+        "333",
+        @server_entity.phone_number.value
+      )
 
       # Send creation to client
       create_response = (
@@ -314,14 +372,20 @@ module Interfacets
       @client_bridge.handle(event: create_response)
 
       # Verify client received new association
-      refute_nil @client_entity.phone_number
-      assert_equal "333", @client_entity.phone_number.value
+      refute_nil(@client_entity.phone_number)
+      assert_equal(
+        "333",
+        @client_entity.phone_number.value
+      )
 
       # Client creates another association using build method
       new_client_phone = @client_entity.association(:phone_number).build
       new_client_phone.value = "444"
       @client_entity.phone_number = new_client_phone
-      assert_equal "444", @client_entity.phone_number.value
+      assert_equal(
+        "444",
+        @client_entity.phone_number.value
+      )
 
       # Send client's new association to server
       final_save_event = (
@@ -337,11 +401,14 @@ module Interfacets
       @server_bridge.handle(event: final_save_event)
 
       # Verify server received client's new association
-      refute_nil @server_entity.phone_number
-      assert_equal "444", @server_entity.phone_number.value
+      refute_nil(@server_entity.phone_number)
+      assert_equal(
+        "444",
+        @server_entity.phone_number.value
+      )
     end
 
-    def test_collection_adding_new_items
+    def test_collection__adding_new_items
       # Initialize client with server state
       init_event = (
         @server_bridge
@@ -356,16 +423,21 @@ module Interfacets
       @client_bridge.handle(event: init_event)
 
       # Verify initial hats collection
-      assert_equal 2, @client_entity.hats.length
-      assert_equal ["hat_1", "hat_2"], @client_entity.hats.map(&:name)
+      assert_equal(2, @client_entity.hats.length)
+      assert_equal(
+        ["hat_1", "hat_2"],
+        @client_entity.hats.map(&:name)
+      )
 
       # Client adds a new hat
       new_hat = @client_entity.association(:hats).build
-      new_hat.id = "3"
       new_hat.name = "hat_3"
 
-      assert_equal 3, @client_entity.hats.length
-      assert_equal ["hat_1", "hat_2", "hat_3"], @client_entity.hats.map(&:name)
+      assert_equal(3, @client_entity.hats.length)
+      assert_equal(
+        ["hat_1", "hat_2", "hat_3"],
+        @client_entity.hats.map(&:name)
+      )
 
       # Send to server
       save_event = (
@@ -381,12 +453,18 @@ module Interfacets
       @server_bridge.handle(event: save_event)
 
       # Verify server received the new hat
-      assert_equal 3, @server_entity.hats.length
-      assert_equal ["hat_1", "hat_2", "hat_3"], @server_entity.hats.map(&:name)
-      assert_equal ["1", "2", "3"], @server_entity.hats.map(&:id)
+      assert_equal(3, @server_entity.hats.length)
+      assert_equal(
+        ["hat_1", "hat_2", "hat_3"],
+        @server_entity.hats.map(&:name)
+      )
+      assert_equal(
+        ["1", "2", nil],
+        @server_entity.hats.map(&:id)
+      )
     end
 
-    def test_builders_return_entities
+    def test_association__builders_return_entities
       # - Fix GeneratedStore:
       #   - Currently it evals the whole blocks. It should not do that, because then
       #     it picks up all helper methods.
@@ -395,7 +473,10 @@ module Interfacets
       #     failing test.
       new_hat = @server_entity.association(:hats).build
       new_hat.name = "new_hat"
-      assert_equal "full_name: new_hat", new_hat.full_name
+      assert_equal(
+        "full_name: new_hat",
+        new_hat.full_name
+      )
     end
 
     def test_entity_caching__singular
@@ -424,15 +505,22 @@ module Interfacets
       )
 
       @server_entity.association(:hats).build
-      assert_equal 3, @server_entity.hats.count
-      hat_3_id = @server_entity.hats.last.object_id
+      assert_equal(3, @server_entity.hats.count)
+      hat_3_id = (
+        @server_entity
+          .hats
+          .last
+          .object_id
+      )
 
       assert_equal(
         [hat_1_id, hat_2_id, hat_3_id],
         @server_entity.hats.map(&:object_id)
       )
 
-      assert @server_entity.hats.include?(@server_entity.hats.first)
+      assert(
+        @server_entity.hats.include?(@server_entity.hats.first)
+      )
 
       @server_entity.hats.delete(@server_entity.hats.first)
       assert_equal(
@@ -441,27 +529,35 @@ module Interfacets
       )
     end
 
-    def test_paths
+    def test_entity__paths
       if_id = @server_entity.internal_entity_id
-      assert if_id
+      assert(if_id)
 
       ph_id = @server_entity.phone_number.internal_entity_id
-      assert ph_id
+      assert(ph_id)
 
       assert_equal(
-        [["root", if_id]],
+        ["root"],
         @server_entity.entity_nesting
       )
       assert_equal(
-        [["root", if_id], ["phone_number", ph_id]],
+        ["root", ["phone_number", ph_id]],
         @server_entity.phone_number.entity_nesting
       )
 
-      hat_id = @server_entity.hats.first.internal_entity_id
-      assert hat_id
+      hat_id = (
+        @server_entity
+          .hats
+          .first
+          .internal_entity_id
+      )
+      assert(hat_id)
       assert_equal(
-        [["root", if_id], ["hats", hat_id]],
-        @server_entity.hats.first.entity_nesting
+        ["root", ["hats", hat_id]],
+        @server_entity
+          .hats
+          .first
+          .entity_nesting
       )
 
       # ensure they make it across the wire
@@ -480,7 +576,7 @@ module Interfacets
       hat = @client_entity.association(:hats).build
       hat.name = "new_hat"
       hat_if_id = hat.internal_entity_id
-      assert hat_if_id
+      assert(hat_if_id)
 
       event = (
         @client_bridge
@@ -501,18 +597,21 @@ module Interfacets
       )
     end
 
-    def test_parent
+    def test_entity__parent
       assert_equal(
         @server_entity,
         @server_entity.phone_number.parent
       )
       assert_equal(
         @server_entity,
-        @server_entity.hats.first.parent
+        @server_entity
+          .hats
+          .first
+          .parent
       )
     end
 
-    def test_nested_action
+    def test_collection__nested_action
       init_event = (
         @server_bridge
           .serialize(
@@ -530,17 +629,29 @@ module Interfacets
           .serialize(
             to: "server",
             action: "nested_save",
-            nesting: @client_entity.hats.first.entity_nesting,
+            nesting: (
+              @client_entity
+                .hats
+                .first
+                .entity_nesting
+            ),
           )
           .then { H.j(_1) }
       )
 
       @server_bridge.handle(event:)
 
-      assert @server_entity.hats.first.nested_save_called?
+      assert(
+
+        @server_entity
+          .hats
+          .first
+          .nested_save_called?
+
+      )
     end
 
-    def test_nested_server_action
+    def test_collection__nested_server_action
       init_event = (
         @server_bridge
           .serialize(
@@ -558,25 +669,37 @@ module Interfacets
           .serialize(
             to: "server",
             action: "nested_server_action",
-            nesting: @client_entity.hats.first.entity_nesting,
+            nesting: (
+              @client_entity
+                .hats
+                .first
+                .entity_nesting
+            ),
           )
           .then { H.j(_1) }
       )
 
       @server_bridge.handle(event:)
 
-      assert @server_entity.hats.first.nested_server_action_called?
+      assert(
+
+        @server_entity
+          .hats
+          .first
+          .nested_server_action_called?
+
+      )
     end
 
-    def test_collection_proxy
-      assert_equal 2, @server_entity.hats.count
-      assert_equal 2, @server_store.hats.count
+    def test_collection__proxy_deletes_from_store
+      assert_equal(2, @server_entity.hats.count)
+      assert_equal(2, @server_store.hats.count)
       @server_entity.hats.delete_at(0)
-      assert_equal 1, @server_store.hats.count
-      assert_equal 1, @server_entity.hats.count
+      assert_equal(1, @server_store.hats.count)
+      assert_equal(1, @server_entity.hats.count)
     end
 
-    def test_entity_at
+    def test_entity__entity_at
       assert_equal(
         @server_entity,
         @server_entity.entity_at(@server_entity.entity_nesting)
@@ -584,12 +707,26 @@ module Interfacets
 
       assert_equal(
         @server_entity.hats.first,
-        @server_entity.entity_at(@server_entity.hats.first.entity_nesting)
+        @server_entity.entity_at(
+
+          @server_entity
+            .hats
+            .first
+            .entity_nesting
+
+        )
       )
 
       assert_equal(
         @server_entity.hats.last,
-        @server_entity.entity_at(@server_entity.hats.last.entity_nesting)
+        @server_entity.entity_at(
+
+          @server_entity
+            .hats
+            .last
+            .entity_nesting
+
+        )
       )
     end
   end

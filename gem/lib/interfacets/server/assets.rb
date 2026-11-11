@@ -1,12 +1,17 @@
 # frozen_string_literal: true
 
-require "prism"
+require("prism")
 
 module Interfacets
   module Server
     module Assets
       Const =
-        Data.define(:nesting, :type, :name, :parent) do
+        Data.define(
+          :nesting,
+          :type,
+          :name,
+          :parent
+        ) do
           def full_name
             [nesting.last&.full_name, name].compact.join("::")
           end
@@ -15,7 +20,7 @@ module Interfacets
       class Classifier
         class Visitor < Prism::Visitor
           # This class just gathers up all modules and classes defined
-          attr_reader :mods
+          attr_reader(:mods, :stack)
           def initialize
             @stack = []
             @mods = []
@@ -42,27 +47,32 @@ module Interfacets
             )
 
             const = Const.new(
-              nesting: @stack.dup,
+              nesting: stack.dup,
               name: node.constant_path.full_name,
               type:,
               parent:
             )
-            @stack << const
-            mods << @stack.dup
+            stack << const
+            mods << stack.dup
             visit_child_nodes(node)
-            @stack.pop
+            stack.pop
           end
         end
 
-        attr_reader :code
+        attr_reader(:code)
         def initialize(code)
           @code = code
         end
 
         def consts
           @consts ||= (
-            Prism.parse(code).value.accept(visitor)
-            visitor.mods.map(&:last)
+            Prism
+              .parse(code)
+              .value
+              .accept(visitor)
+            visitor
+              .mods
+              .map(&:last)
           )
         end
 
@@ -72,7 +82,7 @@ module Interfacets
       end
 
       class Serializer
-        attr_reader :paths, :file
+        attr_reader(:paths, :file)
         def initialize(paths:, file: File)
           @paths = paths
           @file = file
@@ -97,7 +107,8 @@ module Interfacets
                 consts_by_path.fetch(path).each { |c| full_map[c.full_name] << path }
               }
 
-            full_map.transform_values(&:uniq!)
+            full_map
+              .transform_values(&:uniq!)
             full_map
           )
         end
@@ -106,9 +117,9 @@ module Interfacets
           serialized = {}
           results = []
 
-          consts.each { |const|
+          consts.each do |const|
             push_bootstrapper(const, results, serialized)
-          }
+          end
 
           results
         end
@@ -119,12 +130,22 @@ module Interfacets
           serialized[const.full_name] = true
 
           const.nesting.each do |nesting_const|
-            push_bootstrapper(nesting_const, results, serialized)
+            push_bootstrapper(
+              nesting_const,
+              results,
+              serialized
+            )
           end
 
           parent = (
             if const.parent
-              resolve_const_name(const.nesting.last&.full_name, const.parent)
+              resolve_const_name(
+                const
+                  .nesting
+                  .last
+                  &.full_name,
+                const.parent
+              )
             end
           )
 
@@ -145,13 +166,21 @@ module Interfacets
         end
 
         def resolve_const_name(nesting, name)
-          full_name = [nesting, name].compact.reject(&:empty?).join("::")
+          full_name = (
+            [nesting, name]
+              .compact
+              .reject(&:empty?)
+              .join("::")
+          )
           return consts_by_name[full_name] if consts_by_name.key?(full_name)
 
           # maybe a constant that we don't handle loading for (eg, StandardError)
           return name if nesting.nil? || nesting.empty?
 
-          resolve_const_name(nesting.split("::")[0...-1].join("::"), name)
+          resolve_const_name(
+            nesting.split("::")[0...-1].join("::"),
+            name
+          )
         end
 
         def consts_by_name
@@ -169,16 +198,22 @@ module Interfacets
         def consts_by_path
           @consts_by_path ||= (
             fs_map
-              .transform_values { |code| Classifier.new(code).consts }
+              .transform_values { Classifier.new(_1).consts }
           )
         end
       end
 
       GEM_DIRS = [
-        File.expand_path(File.join(__dir__, "../shared")),
-        File.expand_path(File.join(__dir__, "../client")),
-        File.expand_path(File.join(__dir__, "../client.rb")),
-      ].freeze
+        File.expand_path(
+          File.join(__dir__, "../shared")
+        ),
+        File.expand_path(
+          File.join(__dir__, "../client")
+        ),
+        File.expand_path(
+          File.join(__dir__, "../client.rb")
+        ),
+      ]
 
       class << self
         def bundle(dirs:, registry:, only_facets: false)

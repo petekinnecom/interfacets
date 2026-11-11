@@ -1,8 +1,9 @@
-let mruby;
-
 import { logger } from "../logger.js"
 
 export function handler(mrubyMod, worker) {
+  // One mruby instance per handler, so each worker (and each test worker) starts from a clean runtime.
+  let mruby;
+
   return async (event) => {
     if (event.data?.source == "react-devtools-content-script") {
       return

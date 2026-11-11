@@ -1,9 +1,5 @@
 # frozen_string_literal: true
 
-# # require "bundler/inline"
-
-# require "action_controller/railtie"
-
 class TestApp < Rails::Application
   config.root = __dir__
   config.hosts << "example.org"
@@ -13,12 +9,11 @@ class TestApp < Rails::Application
   Rails.logger = config.logger
 
   routes.draw do
-    get "/" => ->(*) { [200, {}, "hello"] }
+    get(
+      "/" => ->(*) { [200, {}, "hello"] }
+    )
   end
 end
-
-# require "minitest/autorun"
-# require "rack/test"
 
 class BugTest < ActiveSupport::TestCase
   def test_returns_success
@@ -73,17 +68,3 @@ class Server
     @port ||= rand(3000..65_535)
   end
 end
-
-# end
-
-# app = Rails.application
-# random_port = rand(3000..65535)
-
-# thread = Thread.new do
-#   Rackup::Handler::WEBrick.run(app, Port: random_port)
-# end
-
-# uri = URI("http://localhost:#{random_port}")
-# response = Net::HTTP.get_response(uri)
-
-:ok

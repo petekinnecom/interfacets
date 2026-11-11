@@ -79,13 +79,3 @@ span:
     id: { type: string }
     className: { type: string }
     style: { type: object }
-
-EventComponent:
-  props:
-    onComplexAction:
-      is_event: true
-      schema:
-        type: object
-        required: [id]
-        properties:
-          id: { type: integer }

@@ -5,9 +5,12 @@
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - Testing
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)
 
 <br/>
 
@@ -143,6 +146,12 @@ Making this change makes your tests higher-fidelity, as they more closely resemb
 
 I suggest writing and debugging your tests using the `:inline` strategy. Once they're stable, run your tests with both runners for super-bonus gloriousness.
 
+### Errors raised in client code
+
+In the browser, client code runs in the mruby/WASM worker, and an exception raised there is not propagated anywhere. The worker rescues it and writes the exception class, the message and the backtrace to the browser console (`console.error`), one entry per line. That event renders nothing and no error appears in the UI. State changed before the raise is kept, and later events keep working. Use the browser's dev tools to find these errors.
+
+Under the `:inline` runner the exception raises normally in your test, which is another reason to debug with it first.
+
 ## Component Contract Validation
 
 Interfacets allows you to define component contracts using JSON-schema in a central `config/interfacets/components.yml` file. These contracts are automatically enforced in your Ruby tests.
@@ -171,18 +180,26 @@ Interfacets allows you to define component contracts using JSON-schema in a cent
 
    TextField:
      props:
-       type: object
-       required: [label]
-       properties:
-         label: { type: string }
-         style: { $ref: "#/definitions/style" }
-     events:
+       label: { type: string }
+       style: { $ref: "#/definitions/style" }
        onChange:
-         type: object
-         required: [value]
-         properties:
-           value: { type: string }
+         is_event: true
+         payload:
+           type: object
+           required: [value]
+           properties:
+             value: { type: string }
    ```
+
+   `props` is a flat map of prop name to JSON schema. Events are props marked `is_event: true`, with the
+   schema of the event data under `payload:`. Every event a component can trigger must be declared this way.
+   Props cannot be marked required: a contract only checks the type of the props that are passed. (`required`
+   works inside an event's `payload:`, as above.)
+
+   Event payload objects are strict: a payload with a key the schema does not declare under `properties`
+   raises `ValidationError`, so a bare `payload: {type: object}` accepts only `{}`. To allow extra keys, set
+   `additionalProperties: true` on the payload schema. The strict default applies only to the top-level payload
+   object; nested object schemas follow the normal JSON Schema default and accept extra keys.
 
 ### Usage in Tests
 
@@ -196,8 +213,8 @@ browser = Interfacets::Test::UiSimulator.new(
   contract_path: "config/interfacets/components.yml"
 )
 
-# Raises Interfacets::ValidationError if 'label' is missing
-browser.dom.one("TextField", value: "pete")
+# Raises Interfacets::ValidationError if a prop has the wrong type (label must be a string)
+browser.dom.one("TextField", label: 123)
 
 # Raises Interfacets::ValidationError if payload is invalid
 browser.dom.one("TextField").trigger("onChange", { wrong: "payload" })
@@ -210,6 +227,29 @@ browser.dom.one("TextField").trigger("onChange", { wrong: "payload" })
 
 ---
 
+## Simulating Real-Time Patches: `patch`
+
+You can simulate server-pushed updates (WebSockets, ActionCable, or background jobs) using `ui.patch`:
+
+```ruby
+# Push an attribute patch into the running facet
+ui.patch({ "status" => "completed" })
+
+# Push a collection patch
+ui.patch({
+  "bookmarks" => [
+    { "id" => "1", "status" => "done" }
+  ]
+})
+
+# The view re-renders automatically
+assert_equal "done", ui.dom.all("div").first.content
+```
+
+Target a nested entity with `nesting:` (`ui.patch({ "status" => "done" }, nesting: ["root", ["items", "2"]])`).
+
+See [Real-time Patches](9-realtime-patches.md) for full details on patch merge semantics and draft preservation.
+
 ---
 
 **Tutorials**
@@ -219,6 +259,9 @@ browser.dom.one("TextField").trigger("onChange", { wrong: "payload" })
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - Testing
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)

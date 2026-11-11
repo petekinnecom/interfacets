@@ -3,7 +3,8 @@
 module Interfacets
   module Client
     class Actor
-      attr_reader :registry, :facet
+      attr_reader(:facet)
+      attr_reader(:registry)
       def initialize(registry:, channels:)
         @registry = registry
       end

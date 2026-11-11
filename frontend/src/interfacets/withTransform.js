@@ -1,5 +1,11 @@
 import React from 'react';
 
+const shouldPreventDefault = (ev) => {
+  if (!ev || typeof ev.preventDefault !== 'function') return false;
+  if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button === 1) return false;
+  return true;
+};
+
 export function withTransform(Component, transforms) {
   const WrappedComponent = React.forwardRef((props, ref) => {
     const transformedProps = { ...props, ref };
@@ -13,6 +19,9 @@ export function withTransform(Component, transforms) {
           
           if (transform && typeof transform === 'object' && !Array.isArray(transform)) {
             transformedProps[eventName] = (...args) => {
+              if (shouldPreventDefault(args[0])) {
+                args[0].preventDefault();
+              }
               const payload = {};
               Object.keys(transform).forEach(key => {
                 const path = transform[key];
@@ -36,7 +45,12 @@ export function withTransform(Component, transforms) {
           } else {
             // Transform is explicitly null, a string (like "debounce"), or missing/invalid.
             // Requirement: pass null as the payload, do not pass original arguments.
-            transformedProps[eventName] = () => originalHandler(null);
+            transformedProps[eventName] = (...args) => {
+              if (shouldPreventDefault(args[0])) {
+                args[0].preventDefault();
+              }
+              originalHandler(null);
+            };
           }
         }
       });

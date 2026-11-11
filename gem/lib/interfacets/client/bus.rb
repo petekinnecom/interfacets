@@ -6,15 +6,14 @@
 module Interfacets
   module Client
     class Bus
+      attr_reader(:entity)
       attr_reader(
         :id,
         :channels,
         :channel_index,
         :registry,
-        :entity,
-        :root_url,
+        :root_url
       )
-
       def initialize(
         id:,
         channels:,
@@ -37,27 +36,47 @@ module Interfacets
       end
 
       def channel(name)
-        channel_index.fetch(name.to_s)
+        key = name.to_s
+        channel_index[key] ||
+          (channel_index["url"] if key == "interfacets:url") ||
+          channel_index.fetch(key) {
+            raise(
+              KeyError.new(
+                "channel #{key.inspect} is not registered; " \
+                  "add it to the channels passed to initBus " \
+                  "(registered: #{channel_index.keys.join(", ")})"
+              )
+            )
+          }
       end
 
       def handle(event)
         channel_id = event.dig("destination", "channel")
-        raise("unknown event: #{event.inspect}") unless channel_id
+        raise(
+          "unknown event: #{event.inspect}"
+        ) unless channel_id
         channel = channel_index.fetch(channel_id)
 
         channel.handle(
-          entity: @entity,
+          entity:,
           event: event.fetch("payload"),
           build_entity: ->(name, id) {
             @entity = registry.build(name, id)
-            channel_index.values.each { _1.prepare(@entity) }
-            @entity
+            channel_index.values.each { _1.prepare(entity) }
+            entity
           }
         )
 
         channel_index.values.each { _1.prepare(entity) }
 
-        entity.class.view.new.render(entity:, channels: channel_index)
+        entity
+          .class
+          .view
+          .new
+          .render(
+            entity:,
+            channels: channel_index
+          )
 
         {
           type: "interfacets:bus:render",

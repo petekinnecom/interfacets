@@ -5,9 +5,12 @@
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - Configuring
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)
 
 <br/>
 
@@ -87,6 +90,10 @@ Rails.configuration.x.interfacets.bus = (
 )
 ```
 
+`root_url` must be a full URL (scheme and host, plus any mount point). Client code builds every URL it hands to the browser (`url.path`, `url.render`, API requests) by joining `root_url` and the path you give it, so a bare path such as `"/ui"` produces relative URLs that the browser resolves against the current page.
+
+To wrap a store in a facet yourself, without going through a router, call `bus.build(name: MyFacet, store: record)` (`name` is the facet module or its name as a string). It returns the server-side handle for that facet; `render` on it gives the hydrate reply. `store` may be a Hash.
+
 ## Configuring the BasicRouter
 
 Interfacets provides this small class for handling basic routing in a generalized way.
@@ -117,6 +124,8 @@ For example, here is a config and some example resolutions:
 # resolves: Facets::Blogs::Show, id: nil
 ```
 Importantly, note that the `id` param must always be last. This precludes us from using Rails-like patterns like `/blogs/1/edit`. It also means that we can route to our "list" facets with IDs and we can route to our "show" facets without IDs. Like I said, it's a work-in-progress.
+
+A path that matches nothing (and there is no `default:`) raises `Interfacets::Server::BasicRouter::NotFound`, a `RuntimeError` subclass. Multi-segment ids such as `/blogs/1/2` are not supported and raise it too.
 
 ### Construction
 
@@ -283,7 +292,7 @@ Interfacets run the ruby WASM in a web-worker so that it's not a blocking operat
 ```javascript
 /* /app/javascript/worker.js */
 
-import { initWorker } from "interfacets"
+import { initWorker } from "@petekinnecom/interfacets"
 
 initWorker(self)
 ```
@@ -307,7 +316,7 @@ import {
   initBus,
   submitHandler,
   urlHandler,
-} from "interfacets"
+} from "@petekinnecom/interfacets"
 
 import React, { useEffect } from "react"
 import { createRoot } from "react-dom/client";
@@ -362,9 +371,11 @@ const MyApp = ({ }) => {
 
 
   // equivalent to:
-  // <InterfacetsProvider>
+  // <InterfacetsProvider showNavigationProgress={true}>
   //   <FacetRenderer />
   // </InterfacetsProvider>
+  // Note: InterfacetsProvider automatically renders <NavigationProgress />
+  // (the top progress bar) by default. Pass showNavigationProgress={false} to opt out.
 
   return (
     React.createElement(
@@ -382,6 +393,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   appRoot.render(React.createElement(MyApp))
 });
 ```
+
+### Optional channels must be registered
+
+`dom`, `url` and `interfacets:api` are always built. The `timer`, `audio` and `pubsub` channels are built on the client only when their id is a key of the `channels:` option passed to `initBus` (the ids are sent to the client as `channel_ids`). If a facet calls `channel(:audio)` and `audio` was not registered under exactly that id, the call raises a `KeyError` such as `channel "audio" is not registered; add it to the channels passed to initBus (registered: dom, url, interfacets:api)`.
+
+---
 
 ### Adding assets to layout
 
@@ -408,6 +425,9 @@ We do not want to add an include tag for the `worker.js`, instead we want to sha
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - Configuring
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)

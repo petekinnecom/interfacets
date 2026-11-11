@@ -18,9 +18,28 @@ Interfacets is developed using itch-driven-development: I have an itch, I scratc
 
 This is an early version; expect unexpected breaking changes. Like Larry Enticer, I'm pretty much [just gonna send it](https://www.youtube.com/watch?v=RSuLFvalhnQ).
 
-I wrote it all by hand. This is my little home away from Claude, at least for now.
+~~I wrote it all by hand. This is my little home away from Claude, at least for now.~~
 
-It wasn't made with ❤️, mostly just 👨‍💻, 🤔, and 😅.
+UGH, FINE, I'M USING AI NOW.
+
+It wasn't made with ❤️, it was made with 💥 and `¯\_(ツ)_/¯`
+
+## Development
+
+`bin/test` runs every suite.
+
+The mruby wasm artifacts are built in Docker (required) from
+`gem/lib/interfacets/mruby/build.dockerfile`. To rebuild them, run:
+
+```
+bin/build-wasm
+```
+
+It installs three files:
+
+- `frontend/src/ruby.js`: the browser build (single file, wasm embedded)
+- `gem/test/wasm/test.wasm`: the node side module used by the wasm tests
+- `gem/test/wasm/test.mjs`: the node glue code (emscripten's `test.js`) for the above
 
 ## License
 

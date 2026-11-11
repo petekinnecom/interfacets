@@ -73,7 +73,7 @@ export const audioHandler = () => {
   let startTime;
   let cutoffs = {};
   const playSounds = ({ sounds, resetOffset }) => {
-    if (resetOffset || !startTime) {
+    if (resetOffset || startTime === undefined) {
       startTime = audioContext.currentTime
     }
     sounds.forEach(({ id, volume, offset, cutoff }) => {

@@ -1,15 +1,17 @@
 # frozen_string_literal: true
 
-require 'yaml'
-require 'fileutils'
-require 'json'
-require "interfacets/component_schema_parser"
+require('yaml')
+require('fileutils')
+require('json')
+require(
+  "interfacets/component_schema_parser"
+)
 
 module Interfacets
   class ComponentRegistry
+    attr_reader(:config_path)
     def initialize(config_path:)
       @config_path = config_path
-      @schema_cache = {}
     end
 
     def write_client_registry(path:)
@@ -21,26 +23,29 @@ module Interfacets
     private
 
     def load_components
-      raise Errno::ENOENT, "Configuration file not found at #{@config_path}" unless File.exist?(@config_path)
-      
-      # 1. Load the raw YAML
-      components = YAML.load_file(@config_path, aliases: true) || {}
-      
-      # 2. Parse with the V2 parser
+      raise(
+        Errno::ENOENT.new(
+          "Configuration file not found at #{config_path}"
+        )
+      ) unless File.exist?(config_path)
+
+      components = YAML.load_file(config_path, aliases: true) || {}
+
       parser = Interfacets::ComponentSchemaParser.new
       parsed_components = {}
       components.each do |name, config|
         next unless config.is_a?(Hash)
         component_data = { name => config }
-        # The result of parse is the component data, which we merge.
         parsed_components.merge!(parser.parse(component_data))
       end
-      
+
       parsed_components
     end
 
     def generate_registry_content(components)
-      registry_components = components.select { |_, config| config.key?("js") || has_transforms?(config) }
+      registry_components = components.select { |_, config|
+        config.key?("js") || transforms?(config)
+      }
 
       imports = []
       mappings = []
@@ -52,18 +57,18 @@ module Interfacets
 
         transforms = extract_transforms(config)
 
-        if path
-          imports << if js_config["default"]
-            "import #{name} from \"#{path}\";"
-          elsif (export = js_config["export"])
-            "import { #{export} as #{name} } from \"#{path}\";"
-          else
-            "import { #{name} } from \"#{path}\";"
-          end
+        imports << if path
+                     if js_config["default"]
+                       "import #{name} from \"#{path}\";"
+                     elsif (export = js_config["export"])
+                       "import { #{export} as #{name} } from \"#{path}\";"
+                     else
+                       "import { #{name} } from \"#{path}\";"
+                     end
         else
           # Native element
-          imports << "const #{name} = \"#{name}\";"
-        end
+          "const #{name} = \"#{name}\";"
+                   end
 
         if transforms.any?
           any_transforms = true
@@ -74,7 +79,9 @@ module Interfacets
       end
 
       if any_transforms
-        imports.unshift('import { withTransform } from "interfacets/withTransform";')
+        imports.unshift(
+          'import { withTransform } from "interfacets/withTransform";'
+        )
       end
 
       template = []
@@ -88,13 +95,13 @@ module Interfacets
       "#{template.join("\n\n")}\n"
     end
 
-    def has_transforms?(config)
+    def transforms?(config)
       extract_transforms(config).any?
     end
 
     def extract_transforms(config)
       transforms = {}
-      if props = config["props"]
+      if (props = config["props"])
         props.each do |prop_name, prop_config|
           if prop_config["is_event"] && prop_config.key?("transform")
             transforms[prop_name] = prop_config["transform"]
@@ -103,8 +110,6 @@ module Interfacets
       end
       transforms
     end
-
-
 
     def write_atomic(path, content)
       temp_file = "#{path}.tmp"

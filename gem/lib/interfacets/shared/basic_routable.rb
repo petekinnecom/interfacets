@@ -3,11 +3,11 @@
 module Interfacets
   module Shared
     module BasicRoutable
-      extend ActiveSupport::Concern
+      extend(ActiveSupport::Concern)
 
       included do
         class << self
-          attr_accessor :bus
+          attr_accessor(:bus)
 
           def build(klass, store)
             bus.registry.build(klass, store)
@@ -23,11 +23,14 @@ module Interfacets
         facet = self
 
         entity_base do
-          accessor(:api_path, accepted_by: :client)
+          accessor(
+            :api_path,
+            accepted_by: :client
+          )
         end
 
         server_entity(unshift: true) do
-          attr_accessor :api_path
+          attr_accessor(:api_path)
 
           define_singleton_method(:find) do |&block|
             @find = block if block

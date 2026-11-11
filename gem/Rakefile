@@ -1,14 +1,58 @@
 # frozen_string_literal: true
 
-require "bundler/gem_tasks"
-require "minitest/test_task"
+require("bundler/gem_tasks")
+require("minitest/test_task")
 
 Minitest::TestTask.create do |t|
   t.warning = false
   t.test_globs = (
     Rake::FileList["test/**/test_*.rb", "test/**/*_test.rb"]
-    .exclude("test/fixtures/**/*")
+      .exclude("test/fixtures/**/*")
   )
 end
 
-task default: :test
+task(default: :test)
+
+# Runs the test files sharded across several processes (default: one per CPU, override with JOBS=n).
+# Files are distributed greedily by size so the shards finish at about the same time.
+desc(
+  "Run tests in parallel processes"
+)
+task(:test_parallel) do
+  require("etc")
+  files = (
+    Rake::FileList["test/**/test_*.rb",
+      "test/**/*_test.rb"]
+      .exclude("test/fixtures/**/*")
+      .to_a
+      .uniq
+  )
+  jobs = [(ENV["JOBS"] || Etc.nprocessors).to_i, files.size].min
+  shards = Array.new(jobs) { { size: 0, files: [] } }
+  files.sort_by { |f| -File.size(f) }.each do |f|
+    shard = shards.min_by { |s| s[:size] }
+    shard[:files] << f
+    shard[:size] += File.size(f)
+  end
+  loader = "ARGV.reject { |a| a.start_with?(\"-\") }.each { |f| require File.expand_path(f) }"
+  pids = shards.reject { |s| s[:files].empty? }.map { |s|
+    Process.spawn(
+
+      RbConfig.ruby,
+
+      "-Ilib",
+
+      "-Itest",
+
+      "-e",
+
+      loader,
+
+      *s[:files],
+      *ENV["MT_ARGS"].to_s.split
+
+    )
+  }
+  statuses = pids.map { |pid| Process.wait2(pid).last }
+  abort("Parallel tests failed") unless statuses.all?(&:success?)
+end

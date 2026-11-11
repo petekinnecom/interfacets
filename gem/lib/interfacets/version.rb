@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module Interfacets
-  VERSION = "0.9.999"
+  VERSION = "0.99999"
 end

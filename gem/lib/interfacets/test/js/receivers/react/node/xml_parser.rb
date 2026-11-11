@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "nokogiri"
+require("nokogiri")
 
 module Interfacets
   module Test
@@ -9,10 +9,22 @@ module Interfacets
         class React
           class Node
             class XmlParser
-              attr_reader :json, :validation_engine
+              attr_reader(:json, :validation_engine)
               def initialize(json, validation_engine:)
                 @json = json
                 @validation_engine = validation_engine
+              end
+
+              def self.element_node?(value)
+                value.is_a?(Hash) && ["interfacets:react-dom:element",
+                  "interfacets:string-node"].include?(value["type"])
+              end
+
+              # Builds the XML node for one raw element/string node (a captured prop value).
+              def self.parse_node(raw)
+                parser = new(nil, validation_engine: nil)
+                result = parser.send(:parse_element, raw)
+                result.is_a?(String) ? Nokogiri::XML::Document.new.create_text_node(result) : result
               end
 
               def call
@@ -29,6 +41,9 @@ module Interfacets
               def parse_attribute(value, top: true)
                 case value
                 when Array
+                  value
+                    .map { parse_attribute(_1, top: false) }
+                    .then { top ? _1.to_json : _1 }
                 when Hash
                   value
                     .transform_values { parse_attribute(_1, top: false) }
@@ -37,7 +52,9 @@ module Interfacets
                 when Numeric, String, TrueClass, FalseClass, NilClass
                   value
                 else
-                  raise "unknown attribute type: #{value}"
+                  raise(
+                    "unknown attribute type: #{value}"
+                  )
                 end
               end
 
@@ -50,22 +67,33 @@ module Interfacets
                     el
                       .fetch("element")
                       .tap { validation_engine&.validate_props(_1, el.fetch("attributes")) }
-                      .then { Nokogiri::XML.fragment("<#{_1} />").children.first }
+                      .then {
+                        Nokogiri::XML
+                          .fragment("<#{_1} />")
+                          .children
+                          .first
+                      }
                   )
 
                   el.fetch("children").each do |child|
                     xml.add_child(parse_element(child)) if child
                   end
 
+                  # Captured elements stay in their attribute as raw node JSON; Node#attribute
+                  # turns them back into Nodes. The simulator cannot know where a component
+                  # would render them.
                   el.fetch("attributes").each do |name, value|
                     xml.set_attribute(name, parse_attribute(value))
                   end
 
                   xml
                 else
-                  raise "unknown type: #{el.fetch("type")}"
+                  raise(
+                    "unknown type: #{el.fetch("type")}"
+                  )
                 end
               end
+
             end
           end
         end

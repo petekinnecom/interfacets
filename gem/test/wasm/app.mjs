@@ -30,6 +30,9 @@ export async function init({ clientSystemJson, hydratedFacet }) {
       dom: handler("dom"),
       url: handler("url"),
       "interfacets:api": handler("interfacets:api"),
+      timer: handler("timer"),
+      audio: handler("audio"),
+      pubsub: handler("pubsub"),
     },
     hydratedFacet
   })

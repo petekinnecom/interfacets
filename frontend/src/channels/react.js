@@ -7,9 +7,56 @@ import React, {
 } from "react"
 
 import { withTransform } from "../interfacets/withTransform"
+import { useNavigationState, NavigationProgress, setupLinkInterceptor } from "../navigation.js"
 
+export { useNavigationState, NavigationProgress, setupLinkInterceptor }
+export const useNavigation = useNavigationState
 const buses = {}
 const defaultState = {}
+
+export const serializeEvent = (ev) => {
+  if (ev === null || ev === undefined) {
+    return ev
+  }
+  if (typeof ev !== "object") {
+    return ev
+  }
+  if (ev.target || ev.nativeEvent || typeof ev.preventDefault === "function") {
+    const extracted = {}
+    if (ev.target) {
+      const target = {}
+      if ("value" in ev.target) target.value = ev.target.value
+      if ("checked" in ev.target) target.checked = ev.target.checked
+      if ("name" in ev.target) target.name = ev.target.name
+      extracted.target = target
+      if ("value" in ev.target) extracted.value = ev.target.value
+      if ("checked" in ev.target) extracted.checked = ev.target.checked
+    }
+    if (ev.type) extracted.type = ev.type
+    if (ev.key !== undefined) extracted.key = ev.key
+    return extracted
+  }
+
+  try {
+    const seen = new WeakSet()
+    const serialized = JSON.stringify(ev, (key, val) => {
+      if (typeof val === "object" && val !== null) {
+        if (
+          seen.has(val) ||
+          (typeof Element !== "undefined" && val instanceof Element) ||
+          (typeof window !== "undefined" && val === window)
+        ) {
+          return undefined
+        }
+        seen.add(val)
+      }
+      return val
+    })
+    return serialized ? JSON.parse(serialized) : {}
+  } catch (_e) {
+    return {}
+  }
+}
 
 const memoizedActions = {}
 
@@ -18,7 +65,7 @@ const memoizedAction = (value, dispatch) => {
 
   if (!memoizedActions[id]) {
     memoizedActions[id] = async (ev) => {
-      value.payload["event"] = ev
+      value.payload["event"] = serializeEvent(ev)
       dispatch(value)
     }
   }
@@ -38,21 +85,7 @@ const convertAttributesToJs = ({
   } else if (value?.type == "interfacets:react-dom:action") {
     return async (ev) => {
       ev?.preventDefault ? ev.preventDefault() : null
-      try {
-        value.payload["event"] = JSON.parse(JSON.stringify(ev))
-      } catch (e) {
-
-        // TEMPORARY RESTORE
-        if (ev?.target) {
-          // This is an HTML event which can't be serialized
-          value.payload["event"] = {
-            value: ev.target?.value,
-          }
-        } else {
-          value.payload["event"] = ev
-        }
-        console.warn(`Failed to serialize event for ${value}. Using fallback`)
-      }
+      value.payload["event"] = serializeEvent(ev)
       dispatch(value)
     }
   } else if (value?.type == "interfacets:react-dom:memoized-action") {
@@ -108,7 +141,7 @@ const render = ({
     props = {...props, children: children?.map((c, i) => render({ ...c, key: i, dispatch, registry })) }
   }
 
-  let resolvedElement = registry[element] || (registry["_default"] && [element]) || element
+  let resolvedElement = registry[element] || registry["_default"] || element
 
   return Config.renderer.createElement(resolvedElement, props)
 }
@@ -116,23 +149,6 @@ const render = ({
 // React startup is a mess of dependencies.
 // should turn it into a promise or something
 // and use suspense or something.
-
-const memo = {}
-const MemoNode = ({ memoKey, memoVal, children }) => {
-  if (memo[memoKey] && memo[memoKey].memoVal == memoVal) {
-    return memo[memoKey].component
-  }
-
-  const component = React.createElement(React.Fragment, { children })
-  memo[memoKey] = { memoVal, component }
-  return component
-}
-
-
-const cache = {}
-const CacheNode = ({ cacheKey, children }) => {
-  return cache[cacheKey] ||= React.createElement(React.Fragment, {children})
-}
 
 const defaultInput = (props) => {
   return React.createElement(
@@ -147,8 +163,6 @@ const defaultInput = (props) => {
 
 export function reactHandler({ registry, bus }) {
   registry["React.Fragment"] ||= React.Fragment
-  registry["Interfacets.Cache"] = CacheNode
-  registry["Interfacets.Memo"] = MemoNode
   registry["input"] ||= defaultInput
 
   buses[bus] = {
@@ -184,22 +198,54 @@ export function handle({ bus, payload }) {
   buses[bus].updateState(payload)
 }
 
-export function InterfacetsProvider({ bus="default", ...props }) {
+export function InterfacetsProvider({
+  bus = "default",
+  showNavigationProgress = true,
+  interceptLinks = true,
+  children,
+  ...props
+}) {
   const [state, updateState] = useState({ offline: true })
-  buses[bus] ||= {
-    component: { updateState, online: false }
-  }
+  const navState = useNavigationState(bus)
+
+  buses[bus] ||= {}
+  buses[bus].component ||= { updateState, online: false }
+  buses[bus].context ||= createContext(null)
 
   useEffect(() => {
     buses[bus].component.updateState = updateState
   })
 
-  if (state.offline) { return }
+  useEffect(() => {
+    if (!interceptLinks) return
+    return setupLinkInterceptor({ bus })
+  }, [bus, interceptLinks])
+
+  if (state.offline) { return null }
+
+  const value = {
+    ...state,
+    navigation: navState,
+  }
+
+  const elements = []
+  if (showNavigationProgress) {
+    elements.push(
+      React.createElement(NavigationProgress, {
+        key: "interfacets-navigation-progress",
+        bus,
+      })
+    )
+  }
+  if (children) {
+    elements.push(children)
+  }
 
   return (
     React.createElement(
       buses[bus].context.Provider,
-      { ...props, value: state }
+      { ...props, value },
+      ...elements
     )
   )
 }

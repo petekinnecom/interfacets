@@ -1,0 +1,10 @@
+<script type="text/json" id="interfacets-client-system-json">
+  <%= raw json_escape(Rails.configuration.x.interfacets.bus.client_system_json.to_json) %>
+</script>
+
+<script type="text/json" id="interfacets-facet">
+  <%= raw json_escape(@facet_json.to_json) %>
+</script>
+
+<div id="main"></div>
+

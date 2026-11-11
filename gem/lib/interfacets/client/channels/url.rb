@@ -4,12 +4,12 @@ module Interfacets
   module Client
     module Channels
       class Url
-        include Channels::Base
+        include(Channels::Base)
 
         type("interfacets:url")
 
         class Builder
-          attr_reader :state
+          attr_reader(:state)
           def initialize
             @state = {}
           end
@@ -26,12 +26,23 @@ module Interfacets
           end
 
           def redirect(url, query: {})
-            @redirected = true
             state[:redirectUrlSpec] = { url:, query: }
           end
 
-          def redirected?
-            @redirected
+          def render(path, query: {})
+            state[:renderUrlSpec] = {
+              url: (
+                System
+                  .current_bus
+                  .url_for(path)
+              ),
+              queryParams: query,
+            }
+          end
+          alias_method(:navigate, :render)
+
+          def clear_transient
+            state.delete(:renderUrlSpec)
           end
         end
 
@@ -43,8 +54,30 @@ module Interfacets
           @builder
         end
 
+        def handle(event:, entity:, build_entity:)
+          facet_name = event.fetch("facet")
+          id = event.dig(
+            "payload",
+            "payload",
+            "attributes",
+            "internal_entity_id"
+          )
+
+          built_entity = build_entity.(facet_name, id)
+
+          Shared::Entities::Bus
+            .new(entity: built_entity)
+            .handle(
+              event: event.fetch("payload")
+            )
+        end
+
         def result
-          { streams: { default: @builder.state } }
+          {
+            streams: {
+              default: builder.state.dup,
+            },
+          }.tap { builder.clear_transient }
         end
       end
     end

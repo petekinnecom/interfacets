@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class AddRecords < ActiveRecord::Migration[8.1]
   def change
     create_table(:users) do |t|

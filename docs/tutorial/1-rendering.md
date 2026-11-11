@@ -5,9 +5,12 @@
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)
 
 <br/>
 
@@ -217,43 +220,6 @@ view do |person|
 end
 ```
 
-## Memoization
-
-> 🚧 🚧 🚧: Memoization is somewhat painful now and could use some love. I'm working on it... See my current suggestion below the example
-
-Interfacets rerenders all channels after it handles any event. The DOM builder provides a method to invoke [React memo](https://react.dev/reference/react/memo) to avoid slow redraws.
-
-Interfacets memoization requires a globally unique identifier and a value. The identifier should be the same across renders. The value will be used to determine whether the memoized component can be rendered.
-
-The positional args will be joined to form the unique identifier. The `on` can be a string or array of memoization values.
-
-```ruby
-view do |entity|
-  render_to(:dom) do |c|
-    c.memo(:header, on: "static") do
-      c.h1("the header")
-    end
-
-    entity.people.each do |person|
-      c.memo(
-        :name, person.id, # static memoization key
-        on: [person.name, person.age] # memoization values
-      ) do
-        c.p(person.name)
-        c.p(person.age)
-      end
-    end
-
-  end
-end
-```
-
-> 🚧 🚧 🚧: Simple way to deal with some of the memoization pain:
-
-On small enough pages, just using uncontrolled components and avoiding memoization is usually performant enough.
-
-On larger pages, if you are rendering a collection of items or a set of nested components, you can memoize large swaths of the page by doing something like: `c.memo(:person, person.id, on: person.attributes)`.
-
 ## Capturing elements
 
 Some React components accept elements as props. In order to pass an element to a prop, you must "capture" it.
@@ -270,6 +236,14 @@ view do |entity|
     )
   end
 end
+```
+
+In facet tests, a captured prop is read with `attribute` (or `props`) and comes back as an array of nodes. Captured content is not part of the component's children, because the simulator cannot know where the component would render it:
+
+```ruby
+layout = ui.dom.one("MyLayoutComponent")
+layout.attribute("header").first.content # => "The header"
+layout.all("p")                           # => [] (captured nodes are not children)
 ```
 
 ## The URL channel
@@ -297,35 +271,113 @@ view do |entity|
 end
 
 client_entity do
-  def after_save
+  after(:save) do
     channel(:url).redirect("/people/list")
   end
 end
 ```
 
-## The API channel
+## The URL channel & In-Place Facet Navigation
 
-> 🚧 🚧 🚧: This channel will likely be removed in favor of the URL channel
-
-This channel is used under-the-hood by server actions. However, it has one other method that is currently useful.
-
-The "render" method will make an API request to fetch a new facet without a full page-load.
-
-For example:
+The `:url` channel handles browser location, URLs, and navigation. Beyond modifying the browser path (`c.path(...)`) or issuing full-page redirects (`c.redirect(...)`), it provides in-place facet navigation via its `render` (or `navigate`) method:
 
 ```ruby
 view do |entity|
   render_to(:dom) do |c|
     c.button(
-      "view person 17",
+      "View person 17",
       onClick: -> {
-        channel("interfacets:api").render("/people/17")
+        channel(:url).render("/people/17", query: { tab: "activity" })
+        # or navigate:
+        # channel(:url).navigate("/people/17", query: { tab: "activity" })
       }
     )
   end
 end
-
 ```
+
+Both `render` and its alias `navigate` accept an optional `query:` hash argument (e.g. `query: { tab: "activity", filter: "recent" }`). These parameters are automatically serialized as URL query parameters on the target URL.
+
+### Architectural Benefits: Avoiding Worker & MRuby Re-instantiation
+
+In standard multi-page apps or when using `channel(:url).redirect(...)`, navigating to a new URL triggers a full browser reload (`window.location.href`). In an Interfacets app, a full reload requires:
+1. Re-downloading or re-parsing the JavaScript bundles.
+2. Re-spawning the Web Worker.
+3. Re-instantiating the MRuby/WASM virtual machine inside the worker.
+4. Re-initializing the client bus and component trees.
+
+With in-place facet navigation via `channel(:url).render(path)` (or `channel(:url).navigate(path)`):
+- The browser fetches the new facet's JSON payload asynchronously.
+- The existing Web Worker and running MRuby instance remain active in memory.
+- The client runtime immediately swaps and renders the new facet, eliminating worker and VM startup latency.
+
+### Browser History & Back/Forward Support
+
+When navigating in-place:
+- **`history.pushState`**: The browser URL updates automatically to match the target path without a page reload.
+- **`popstate` Listener**: Clicking the browser's Back or Forward buttons is intercepted by `urlHandler` (via `setupPopstateListener`), which fetches and re-renders the previous facet in-place without reloading the page (`shouldPushState: false`).
+
+### Automatic Link Interception
+
+By default, `<InterfacetsProvider />` intercepts standard HTML link clicks via `setupLinkInterceptor`:
+
+```jsx
+<InterfacetsProvider interceptLinks={true}>
+  <App />
+</InterfacetsProvider>
+```
+
+When enabled (the default), clicks on standard `<a href="...">` links within the same origin are caught and converted into fast in-place facet navigations (`navigate(path, { bus })`), preventing full-page browser reloads.
+
+- **Smart Filtering**: The interceptor automatically bypasses interception (allowing normal browser navigation) for:
+  - Clicks with modifier keys (`Cmd`, `Ctrl`, `Shift`, `Alt`) or non-primary mouse buttons.
+  - Links targeting other tabs or frames (`target="_blank"` or anything other than `_self`).
+  - Anchor tags with the `download` attribute.
+  - In-page anchors (`#hash`) and non-HTTP protocols (`mailto:`, `tel:`, `javascript:`).
+  - Links pointing to external origins / domains.
+- **Opting Out with `data-interfacets-native`**: To force a standard full-page browser reload for a specific link, add the `data-interfacets-native` attribute:
+  ```ruby
+  # In Ruby views:
+  c.a("Log Out", href: "/logout", data_interfacets_native: true)
+  ```
+  ```html
+  <!-- In JSX / HTML: -->
+  <a href="/logout" data-interfacets-native>Log Out</a>
+  ```
+- **Disabling Globally or Standalone Usage**:
+  - To disable link interception globally across the application, set `<InterfacetsProvider interceptLinks={false}>`.
+  - In custom setups outside `<InterfacetsProvider>`, you can manually attach and clean up the interceptor using `setupLinkInterceptor`:
+    ```javascript
+    import { setupLinkInterceptor } from "@petekinnecom/interfacets"
+
+    const cleanup = setupLinkInterceptor({ bus: "default", root: document })
+    // Later to unbind:
+    cleanup()
+    ```
+
+### Loading Indicator & Progress Bar
+
+Navigation can take time depending on network latency. Interfacets includes a built-in top progress bar indicator:
+- **Visual Progress Bar (`<NavigationProgress />`)**: Rendered automatically at the top of the viewport by `<InterfacetsProvider />`.
+- **Debounced Display (~120ms)**: Fast responses that resolve within 120ms will never flash a loading bar, preventing visual flicker.
+- **Trickle & Completion Animations**: If a request exceeds the debounce threshold, the progress bar smoothly trickles forward (15% -> 50% -> 80% -> 90%) and snaps to 100% on completion before fading out.
+- **Opt-out & Custom Indicators**:
+  - Disable the default bar: `<InterfacetsProvider showNavigationProgress={false}>`
+  - Render custom spinners or loading indicators using the `useNavigationState` (or `useNavigation`) hook:
+    ```jsx
+    import { useNavigationState } from "@petekinnecom/interfacets"
+
+    function MyLoadingSpinner() {
+      const { isLoading, visible, progress, targetUrl } = useNavigationState()
+      if (!visible) return null
+      return <div className="spinner">Loading {targetUrl}... ({progress}%)</div>
+    }
+    ```
+
+### In-Flight Request Cancellation & Resilience
+
+- **Cancellation**: Rapid clicks or successive navigations automatically abort previous in-flight fetch requests via `AbortController`, preventing race conditions or out-of-order renders.
+- **Automatic Fallback to Full Page Load**: If a navigation request encounters a network error, a 4xx/5xx status code, or receives a non-JSON response (e.g. an HTML error page or an external redirect), Interfacets automatically falls back to full browser navigation (`window.location.href = targetUrl`).
 
 ## Other channels
 
@@ -340,6 +392,9 @@ There are some other channels in there, including a way to control the Audio eng
 - [Collections and Associations](2-collections-and-associations.md)
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)

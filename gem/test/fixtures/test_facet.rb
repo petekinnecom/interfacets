@@ -5,11 +5,13 @@ module Interfacets
     Person = Struct.new(:id, :name, :saved)
 
     module TestFacet
-      include Interfacets::Shared::Facet
-      include Interfacets::Shared::BasicRoutable
+      include(Interfacets::Shared::Facet)
+      include(
+        Interfacets::Shared::BasicRoutable
+      )
 
       class << self
-        attr_accessor :db
+        attr_accessor(:db)
       end
 
       view do |person|
@@ -18,21 +20,46 @@ module Interfacets
         end
 
         render_to(:dom) do |c|
-          c.div(onClick: ->(e) { person.name = "clicked" }) do
+          c.span(
+            person.changed? ? "dirty" : "clean"
+          )
+
+          if person.errors.visible_for?(:name)
+            c.p(id: "error-msg") do
+              c.str(person.errors[:name].first)
+            end
+          end
+
+          c.div(
+            onClick: ->(_e) { person.name = "clicked" }
+          ) do
             c.str(person.name)
           end
 
-          c.button("save", onClick: -> { person.save })
+          c.button(
+            "empty_name",
+            onClick: -> { person.name = "" }
+          )
+          c.button(
+            "revert",
+            onClick: -> { person.changeset.revert! }
+          )
+          c.button(
+            "save",
+            onClick: -> { person.save }
+          )
         end
       end
 
       client_entity do
-        role("client")
+        entity_role("client")
       end
 
       entity_base do
         accessor(:id, accepted_by: :client)
         accessor(:name)
+
+        validates(:name, presence: true)
 
         server_action(:save)
       end

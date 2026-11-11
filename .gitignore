@@ -2,5 +2,7 @@
 .gemini/
 GEMINI.md
 specs/
-.specify
 notes/
+scratch
+node_modules/
+.claude

@@ -13,7 +13,9 @@ module Interfacets
             elsif block_given?
               yield
             elsif default == NO_DEFAULT
-              raise("#{k} not found in #{inspect}")
+              raise(
+                KeyError.new("key not found: #{k.inspect}")
+              )
             else
               default
             end
@@ -21,9 +23,11 @@ module Interfacets
         end
 
         module InspectPatch
-          def inspect(...)
+          # rubocop:disable Naming/BlockForwarding
+          def inspect(*args, **opts, &block)
             "<#{self.class}:#{self.object_id}>"
           end
+          # rubocop:enable Naming/BlockForwarding
         end
 
         module ArrayPatch
@@ -31,7 +35,7 @@ module Interfacets
             raise(ArgumentError) unless block_given?
 
             result = {}
-            each { |elem| result[yield(elem)] = elem }
+            each { result[yield(_1)] = _1 }
             result
           end
         end

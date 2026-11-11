@@ -3,51 +3,55 @@
 module Interfacets
   module Shared
     module Utils
-      extend self
-
-      def permissive_exec(receiver, *, &lambda)
+      # rubocop:disable Style/ArgumentsForwarding
+      def self.permissive_exec(receiver, *args, &lambda)
         if lambda.arity.zero?
           receiver.instance_exec(&lambda)
         else
-          receiver.instance_exec(*, &lambda)
+          receiver.instance_exec(*args, &lambda)
         end
       end
+      # rubocop:enable Style/ArgumentsForwarding
 
-      def permissive_call(lambda, ...)
-        if lambda.arity.zero?
-          lambda.call
-        else
-          lambda.call(...)
-        end
+      def self.blank?(obj)
+        return true if obj.nil? || obj == false
+        return false if obj == true || obj.is_a?(Numeric)
+        return obj.empty? if obj.is_a?(Array) || obj.is_a?(Hash)
+        return !obj.match(/\S/) if obj.is_a?(String)
+        return obj.empty? if obj.respond_to?(:empty?)
+
+        false
       end
 
-      def facet_id_to_path(config:, facet:, id:)
-        [config.mount_point, facet, id].join("/")
-      end
-
-      def path_to_facet_id(config:, path:)
-        parts = path.sub(/.*#{config.mount_point}/, "").split("/")
-        id = parts.pop
-        facet = parts.join("/")
-
-        [facet, id]
-      end
-
-      # ActiveSupport?
-      def blank?(str)
-        return true if str.nil?
-        return str.empty? if str.is_a?(Array)
-        return str.match(/\A\s*\z/) if str.is_a?(String)
-
-        raise("unsupported blank check")
-      end
-
-      def present?(str)
+      def self.present?(str)
         !blank?(str)
       end
 
-      def presence(obj)
+      def self.presence(obj)
         present?(obj) ? obj : nil
+      end
+
+      def self.deep_dup(obj)
+        case obj
+        when Hash
+          result = {}
+          obj.each do |k, v|
+            result[deep_dup(k)] = deep_dup(v)
+          end
+          result
+        when Array
+          obj.map { deep_dup(_1) }
+        when String
+          obj.dup
+        when Numeric, Symbol, TrueClass, FalseClass, NilClass
+          obj
+        else
+          begin
+            obj.dup
+          rescue TypeError
+            obj
+          end
+        end
       end
     end
   end

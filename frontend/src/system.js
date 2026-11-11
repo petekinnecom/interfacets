@@ -5,17 +5,31 @@ export const system = {
   buses: {},
 }
 
-const dispatchEvent = ({ busId, channelId, payload }) => {
+export const dispatchEvent = ({ busId, channelId, payload }) => {
   logger.debug(`dispatch event`, { busId, channelId, payload })
-  system.ruby.call({
-    receiver: "Interfacets::Client.system",
-    method: "handle",
-    args: [{
-      destination: { bus: busId, channel: channelId },
-      type: "interfacets:channel:event",
-      payload
-    }]
-  });
+  if (system.ruby) {
+    system.ruby.call({
+      receiver: "Interfacets::Client.system",
+      method: "handle",
+      args: [{
+        destination: { bus: busId, channel: channelId },
+        type: "interfacets:channel:event",
+        payload
+      }]
+    });
+  }
+}
+
+export const dispatchPatch = ({ busId = "default", channelId = "interfacets:api", payload }) => {
+  logger.debug("dispatchPatch", { busId, channelId, payload })
+  dispatchEvent({
+    busId,
+    channelId,
+    payload: {
+      type: "interfacets:api:patch",
+      ...payload,
+    },
+  })
 }
 
 const handleChannelRender = (bus, { id, payload }) => {
@@ -108,7 +122,11 @@ export const init = async ({
   const assetsPath = assets.const_map["Interfacets::Client::Assets"][0]
   const assetsCode = assets.fs_map[assetsPath]
 
-  system.ruby.eval(`ENV = {'DEFAULT_LOG_LEVEL' => "${logLevel}" }`)
+  const validLogLevels = ["debug", "info", "warn", "error", "fatal", "unknown"]
+  const normalizedLogLevel = typeof logLevel === "string" ? logLevel.toLowerCase().trim() : ""
+  const safeLogLevel = validLogLevels.includes(normalizedLogLevel) ? normalizedLogLevel : "debug"
+
+  system.ruby.eval(`ENV = {'DEFAULT_LOG_LEVEL' => ${JSON.stringify(safeLogLevel)} }`)
 
   system.ruby.eval(assetsCode, assetsPath)
 

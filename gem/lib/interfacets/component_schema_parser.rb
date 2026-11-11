@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json_schemer"
+require("json_schemer")
 
 module Interfacets
   class ComponentSchemaParser
@@ -60,7 +60,7 @@ module Interfacets
           ]
         }
       }
-    }.freeze
+    }
 
     SCHEMER = JSONSchemer.schema(SCHEMA)
 
@@ -68,14 +68,18 @@ module Interfacets
       errors = SCHEMER.validate(component_config).to_a
       if errors.any?
         if errors.any? { |e| e["data_pointer"].include?("/schema") && e["type"] == "not" }
-          raise StandardError, "Old schema format is not supported."
+          raise(
+            StandardError.new(
+              "Old schema format is not supported."
+            )
+          )
         end
 
         message = "Validation failed:\n"
         errors.each do |error|
           message += "  - #{error["data_pointer"]}: #{error["type"]} #{error["details"]}\n"
         end
-        raise StandardError, message
+        raise(StandardError.new(message))
       end
 
       component_config

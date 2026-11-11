@@ -1,3 +1,5 @@
-require_relative "app"
+# frozen_string_literal: true
 
-run Sinatra::Application
+require_relative("app")
+
+run(Sinatra::Application)

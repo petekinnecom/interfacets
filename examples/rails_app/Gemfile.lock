@@ -1,9 +1,10 @@
 PATH
-  remote: /home/pete/data/dev/repos/interfacets/gem
+  remote: ../../gem
   specs:
-    interfacets (0.9.9)
+    interfacets (0.99999)
       activesupport (>= 7.0)
       json_schemer (>= 2.0)
+      ostruct
       zeitwerk (>= 2.5)
 
 GEM
@@ -153,6 +154,7 @@ GEM
       logger
     nokogiri (1.19.0-x86_64-linux-gnu)
       racc (~> 1.4)
+    ostruct (0.6.3)
     pp (0.6.3)
       prettyprint
     prettyprint (0.2.0)
@@ -230,6 +232,8 @@ GEM
     tsort (0.2.0)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
+    tzinfo-data (1.2026.2)
+      tzinfo (>= 1.0.0)
     uri (1.1.1)
     useragent (0.16.11)
     websocket (1.2.11)

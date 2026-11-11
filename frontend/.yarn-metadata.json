@@ -11,7 +11,7 @@
       "type": "git",
       "url": "git+https://github.com/petekinnecom/interfacets.git"
     },
-    "license": "MIT",
+    "license": "WTFPL",
     "author": {
       "name": "petekinnecom"
     },

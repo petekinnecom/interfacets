@@ -1,21 +1,20 @@
 # frozen_string_literal: true
 
-require "test_helper"
+require("test_helper")
 
-require "yaml"
-require "interfacets/component_schema_parser"
+require("yaml")
+require(
+  "interfacets/component_schema_parser"
+)
 
-class Interfacets::ComponentSchemaTest < Minitest::Test
-  def setup
-    @parser = Interfacets::ComponentSchemaParser.new
-  end
+module Interfacets
+  class ComponentSchemaTest < Minitest::Test
+    def setup
+      @parser = Interfacets::ComponentSchemaParser.new
+    end
 
-  def teardown
-    # Teardown for V2 schema tests
-  end
-
-  def test_parses_valid_component_definition
-    yaml_data = <<~YAML
+    def test_parse__valid_component_definition
+      yaml_data = <<~YAML
       MyComponent:
         props:
           onClick:
@@ -31,37 +30,37 @@ class Interfacets::ComponentSchemaTest < Minitest::Test
             type: "string"
     YAML
 
-    component_config = YAML.safe_load(yaml_data)
-    result = @parser.parse(component_config)
+      component_config = YAML.safe_load(yaml_data)
+      result = @parser.parse(component_config)
 
-    expected = {
-      "MyComponent" => {
-        "props" => {
-          "onClick" => {
-            "type" => "event",
-            "is_event" => true,
-            "transform" => "debounce",
-            "payload" => {
-              "type" => "object",
-              "properties" => {
-                "id" => {
-                  "type" => "integer"
+      expected = {
+        "MyComponent" => {
+          "props" => {
+            "onClick" => {
+              "type" => "event",
+              "is_event" => true,
+              "transform" => "debounce",
+              "payload" => {
+                "type" => "object",
+                "properties" => {
+                  "id" => {
+                    "type" => "integer"
+                  }
                 }
               }
+            },
+            "title" => {
+              "type" => "string"
             }
-          },
-          "title" => {
-            "type" => "string"
           }
         }
       }
-    }
 
-    assert_equal expected, result
-  end
+      assert_equal(expected, result)
+    end
 
-  def test_rejects_invalid_component_definition
-    yaml_data = <<~YAML
+    def test_parse__rejects_invalid_component_definition
+      yaml_data = <<~YAML
       MyComponent:
         schema:
           props:
@@ -69,15 +68,15 @@ class Interfacets::ComponentSchemaTest < Minitest::Test
               type: "string"
     YAML
 
-    component_config = YAML.safe_load(yaml_data)
-    
-    assert_raises(StandardError) do
-      @parser.parse(component_config)
-    end
-  end
+      component_config = YAML.safe_load(yaml_data)
 
-  def test_allows_transform_on_non_event_prop
-    yaml_data = <<~YAML
+      assert_raises(StandardError) do
+        @parser.parse(component_config)
+      end
+    end
+
+    def test_parse__allows_transform_on_non_event_prop
+      yaml_data = <<~YAML
       MyComponent:
         props:
           title:
@@ -85,14 +84,14 @@ class Interfacets::ComponentSchemaTest < Minitest::Test
             transform: 123
     YAML
 
-    component_config = YAML.safe_load(yaml_data)
-    result = @parser.parse(component_config)
-    assert_equal component_config, result
-  end
+      component_config = YAML.safe_load(yaml_data)
+      result = @parser.parse(component_config)
+      assert_equal(component_config, result)
+    end
 
-  def test_validates_transform_structure
-    # Invalid: transform as object with non-array value
-    yaml_data1 = <<~YAML
+    def test_parse__validates_transform_structure
+      # Invalid: transform as object with non-array value
+      yaml_data_a = <<~YAML
       MyComponent:
         props:
           onClick:
@@ -101,10 +100,10 @@ class Interfacets::ComponentSchemaTest < Minitest::Test
               value: "not an array"
     YAML
 
-    assert_raises(StandardError) { @parser.parse(YAML.safe_load(yaml_data1)) }
+      assert_raises(StandardError) { @parser.parse(YAML.safe_load(yaml_data_a)) }
 
-    # Invalid: first item in array is not an integer
-    yaml_data2 = <<~YAML
+      # Invalid: first item in array is not an integer
+      yaml_data_b = <<~YAML
       MyComponent:
         props:
           onClick:
@@ -113,10 +112,10 @@ class Interfacets::ComponentSchemaTest < Minitest::Test
               value: ["not an integer", "target"]
     YAML
 
-    assert_raises(StandardError) { @parser.parse(YAML.safe_load(yaml_data2)) }
+      assert_raises(StandardError) { @parser.parse(YAML.safe_load(yaml_data_b)) }
 
-    # Invalid: subsequent item is not a string
-    yaml_data3 = <<~YAML
+      # Invalid: subsequent item is not a string
+      yaml_data_c = <<~YAML
       MyComponent:
         props:
           onClick:
@@ -125,28 +124,35 @@ class Interfacets::ComponentSchemaTest < Minitest::Test
               value: [0, 123]
     YAML
 
-    assert_raises(StandardError) { @parser.parse(YAML.safe_load(yaml_data3)) }
-  end
+      assert_raises(StandardError) { @parser.parse(YAML.safe_load(yaml_data_c)) }
+    end
 
-  def test_allows_empty_transform
-    # Empty string
-    yaml_data1 = <<~YAML
+    def test_parse__allows_empty_transform
+      # Empty string
+      yaml_data_a = <<~YAML
       MyComponent:
         props:
           onClick:
             is_event: true
             transform: ""
     YAML
-    assert_equal YAML.safe_load(yaml_data1), @parser.parse(YAML.safe_load(yaml_data1))
+      assert_equal(
+        YAML.safe_load(yaml_data_a),
+        @parser.parse(YAML.safe_load(yaml_data_a))
+      )
 
-    # Nil value (empty in YAML)
-    yaml_data2 = <<~YAML
+      # Nil value (empty in YAML)
+      yaml_data_b = <<~YAML
       MyComponent:
         props:
           onClick:
             is_event: true
             transform:
     YAML
-    assert_equal YAML.safe_load(yaml_data2), @parser.parse(YAML.safe_load(yaml_data2))
+      assert_equal(
+        YAML.safe_load(yaml_data_b),
+        @parser.parse(YAML.safe_load(yaml_data_b))
+      )
+    end
   end
 end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "nokogiri"
+require("nokogiri")
 
 module Interfacets
   module Test
@@ -33,7 +33,12 @@ module Interfacets
               end
             end
 
-            attr_reader :xml, :dispatch, :parent, :validation_engine
+            attr_reader(
+              :xml,
+              :dispatch,
+              :parent,
+              :validation_engine
+            )
             def initialize(xml:, dispatch:, parent:, validation_engine:)
               @xml = xml
               @dispatch = dispatch
@@ -50,34 +55,45 @@ module Interfacets
             end
 
             def component_name
-              raise StaleNodeError if stale?
+              raise(StaleNodeError) if stale?
 
               xml.name
             end
 
             def props
-              raise StaleNodeError if stale?
+              raise(StaleNodeError) if stale?
 
               xml.attributes.transform_values do |attr|
-                attr.value.then { JSON.parse(_1) rescue _1 }
+                attr
+                  .value
+                  .then {
+                    begin
+                              JSON.parse(_1)
+                            rescue
+                              _1
+                            end
+                  }
+                  .then { captured_to_nodes(_1) }
               end
             end
 
             def content
-              raise StaleNodeError if stale?
+              raise(StaleNodeError) if stale?
 
               xml.content
             end
 
             def one(...)
-              raise StaleNodeError if stale?
+              raise(StaleNodeError) if stale?
 
               all(...)
                 .tap {
                   if _1.count == 0
-                    raise NoMatchesError
+                    raise(NoMatchesError)
                   elsif _1.count > 1
-                    raise MultipleMatchesError.new(_1.map(&:content).join(", "))
+                    raise(
+                      MultipleMatchesError.new(_1.map(&:content).join(", "))
+                    )
                   end
                 }
                 .first
@@ -86,11 +102,18 @@ module Interfacets
             EMPTY_ARG = Object.new
 
             def all(*a, content: EMPTY_ARG, **p)
-              raise StaleNodeError if stale?
+              raise(StaleNodeError) if stale?
 
               xml
                 .css(*a, **p)
-                .map { Node.new(xml: _1, dispatch:, parent: self, validation_engine:) }
+                .map {
+                  Node.new(
+                    xml: _1,
+                    dispatch:,
+                    parent: self,
+                    validation_engine:
+                  )
+                }
                 .select {
                   (
                     content == EMPTY_ARG || (
@@ -106,24 +129,55 @@ module Interfacets
             end
 
             def attribute(name)
-              raise StaleNodeError if stale?
+              raise(StaleNodeError) if stale?
 
               xml
                 .attribute(name)
                 &.value
-                &.then { JSON.parse(_1) rescue _1 }
+                &.then {
+                  begin
+                             JSON.parse(_1)
+                           rescue
+                             _1
+                           end
+                }
+                &.then { captured_to_nodes(_1) }
             end
 
             def trigger(name, data = {})
-              raise StaleNodeError if stale?
+              raise(StaleNodeError) if stale?
 
               validation_engine&.validate_event(xml.name, name, data)
 
               value = attribute(name.to_s)
-              raise "No event handler registered for: #{name}" unless value
+              raise(
+                "No event handler registered for: #{name}"
+              ) unless value
 
               value["payload"]["event"] = data
               dispatch.(value)
+            end
+
+            private
+
+            # Captured elements (`c.capture { ... }`) are passed as props; expose them as Nodes.
+            def captured_to_nodes(value)
+              if XmlParser.element_node?(value)
+                build_child(value)
+              elsif value.is_a?(Array) && value.any? && value.all? { XmlParser.element_node?(_1) }
+                value.map { build_child(_1) }
+              else
+                value
+              end
+            end
+
+            def build_child(raw)
+              Node.new(
+                xml: XmlParser.parse_node(raw),
+                dispatch:,
+                parent: self,
+                validation_engine:
+              )
             end
           end
         end

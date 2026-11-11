@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # This file is auto-generated from the current state of the database. Instead
 # of editing this file, please use the migrations feature of Active Record to
 # incrementally modify your database, and then regenerate this schema definition.
@@ -11,26 +13,35 @@
 # It's strongly recommended that you check this file into your version control system.
 
 ActiveRecord::Schema[8.1].define(version: 2026_04_24_190248) do
-  create_table "addresses", force: :cascade do |t|
-    t.string "city", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.integer "user_id"
-    t.index ["user_id"], name: "index_addresses_on_user_id"
+  create_table("addresses", force: :cascade) do |t|
+    t.string("city", null: false)
+    t.datetime("created_at", null: false)
+    t.datetime("updated_at", null: false)
+    t.integer("user_id")
+    t.index(
+      ["user_id"],
+      name: "index_addresses_on_user_id"
+    )
   end
 
-  create_table "phone_numbers", force: :cascade do |t|
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.integer "user_id"
-    t.string "value"
-    t.index ["user_id"], name: "index_phone_numbers_on_user_id"
+  create_table(
+    "phone_numbers",
+    force: :cascade
+  ) do |t|
+    t.datetime("created_at", null: false)
+    t.datetime("updated_at", null: false)
+    t.integer("user_id")
+    t.string("value")
+    t.index(
+      ["user_id"],
+      name: "index_phone_numbers_on_user_id"
+    )
   end
 
-  create_table "users", force: :cascade do |t|
-    t.text "bio"
-    t.datetime "created_at", null: false
-    t.string "name", null: false
-    t.datetime "updated_at", null: false
+  create_table("users", force: :cascade) do |t|
+    t.text("bio")
+    t.datetime("created_at", null: false)
+    t.string("name", null: false)
+    t.datetime("updated_at", null: false)
   end
 end

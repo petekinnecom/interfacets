@@ -5,33 +5,35 @@ module Interfacets
     module Channels
       module React
         class Builder
-          attr_reader :nodes, :callbacks, :entity
-          def initialize(entity, cache)
+          attr_reader(
+            :nodes,
+            :callbacks,
+            :entity,
+            :stack
+          )
+          def initialize(entity)
             @entity = entity
             @nodes = []
             @callbacks = {}
             @stack = []
-            @cache = cache
-            @memos = (@cache["Interfacets.Memos"] ||= {})
           end
 
           def __reset__
             @nodes = []
             @stack = []
-            @memos = (@cache["Interfacets.Memos"] ||= {})
           end
 
-          def apply(nodes)
-            nodes.each { @nodes << _1 }
+          def apply(new_nodes)
+            new_nodes.each { nodes << _1 }
           end
 
           def capture
-            raise ArgumentError unless block_given?
+            raise(ArgumentError) unless block_given?
 
-            original_nodes = @nodes
+            original_nodes = nodes
             @nodes = []
             yield
-            captured_nodes = @nodes
+            captured_nodes = nodes
             @nodes = original_nodes
             captured_nodes
           end
@@ -40,63 +42,24 @@ module Interfacets
             string_node(val)
           end
 
-          def str(...)
-            string(...)
+          # rubocop:disable Style/ArgumentsForwarding, Naming/BlockForwarding
+          def str(*args, **opts, &block)
+            string(*args, **opts, &block)
           end
+          # rubocop:enable Style/ArgumentsForwarding, Naming/BlockForwarding
 
           # Need to override ruby's "p" methods (ie, puts)
-          def p(...)
-            add_node("p", ...)
+          # rubocop:disable Style/ArgumentsForwarding, Naming/BlockForwarding
+          def p(*args, **opts, &block)
+            add_node("p", *args, **opts, &block)
           end
-
-          def memo(*keys, on:, &)
-            System.logger.warn("Memo is disabled")
-            return add_node(
-              "React.Fragment",
-              &
-            )
-            memo_key = (
-              ([entity.internal_id] + keys)
-                .map(&:to_json)
-                .join(".")
-            )
-            memo_val = Array(on).map(&:to_json).join(".")
-
-            if @memos.dig(memo_key, :memo_val) == memo_val
-              @nodes << @memos.dig(memo_key, :component)
-            else
-              component = add_node(
-                "Interfacets.Memo",
-                memoKey: memo_key,
-                memoVal: memo_val,
-                &
-              )
-
-              @memos[memo_key] = { memo_val:, component: }
-            end
-          end
-
-          def cache(*keys, &)
-            cache_key = keys.map(&:to_json).join(".")
-            if @cache.key?(cache_key)
-              @nodes << @cache.fetch(cache_key)
-            else
-              @cache[cache_key] = (
-                add_node(
-                  "Interfacets.Cache",
-                  cacheKey: cache_key,
-                  &
-                )
-              )
-            end
-          end
-
-          def safe_html(str)
-            # add_node("React.Fragment", dangerouslySetInnerHTML: { __html: str })
-          end
+          # rubocop:enable Style/ArgumentsForwarding, Naming/BlockForwarding
 
           def f(id, callback = nil, &block)
-            register_handler(id: id.to_json, callback: callback || block)
+            register_handler(
+              id: id.to_json,
+              callback: callback || block
+            )
           end
 
           def prop(path)
@@ -116,23 +79,27 @@ module Interfacets
             }
           end
 
-          def function(...)
-            f(...)
+          # rubocop:disable Style/ArgumentsForwarding, Naming/BlockForwarding
+          def function(*args, **opts, &block)
+            f(*args, **opts, &block)
           end
+          # rubocop:enable Style/ArgumentsForwarding, Naming/BlockForwarding
 
-          def respond_to_missing?(...)
+          def respond_to_missing?(_name, _include_private = false)
             true
           end
 
-          def method_missing(meth, *, **, &)
+          # rubocop:disable Style/ArgumentsForwarding, Naming/BlockForwarding
+          def method_missing(meth, *args, **opts, &block)
             raise if meth.to_s == "name"
-            add_node(meth, *, **, &)
+            add_node(meth, *args, **opts, &block)
           end
+          # rubocop:enable Style/ArgumentsForwarding, Naming/BlockForwarding
 
           private
 
           def string_node(str)
-            @nodes << {
+            nodes << {
               type: "interfacets:string-node",
               attributes: { value: str },
             }
@@ -149,7 +116,9 @@ module Interfacets
           end
 
           def add_node(element, str = nil, **attrs)
-            raise("cannot pass both a block and a string") if str && block_given?
+            raise(
+              "cannot pass both a block and a string"
+            ) if str && block_given?
             raise if element == :entity
 
             new_element = {
@@ -157,13 +126,14 @@ module Interfacets
               element:,
               children: [],
               attributes: (
-                attrs.transform_values { |value| transform_attr(value) }
+                attrs
+                  .transform_values { transform_attr(_1) }
               ),
             }
 
             if block_given? || str
               # recurse
-              original_nodes = @nodes
+              original_nodes = nodes
               @nodes = new_element[:children]
               begin
                 yield if block_given?
@@ -173,7 +143,7 @@ module Interfacets
               end
             end
 
-            @nodes << new_element
+            nodes << new_element
             new_element
           end
 
@@ -191,7 +161,7 @@ module Interfacets
             elsif value.is_a?(Array)
               value.map { transform_attr(_1) }
             elsif value.is_a?(Hash)
-              value.transform_values { |k| transform_attr(k) }
+              value.transform_values { transform_attr(_1) }
             else
               value
             end

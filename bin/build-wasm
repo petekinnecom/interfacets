@@ -1,0 +1,45 @@
+#!/bin/bash
+
+# Rebuilds the mruby wasm artifacts inside Docker (emscripten) and installs
+# them into the repo:
+#   /build/ruby.js   -> frontend/src/ruby.js     (browser, SINGLE_FILE)
+#   /build/test.wasm -> gem/test/wasm/test.wasm  (node SIDE_MODULE)
+#   /build/test.js   -> gem/test/wasm/test.mjs   (node MAIN_MODULE glue)
+
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$root"
+
+image=interfacets-wasm-build
+tmp=$(mktemp -d)
+container=
+cleanup() {
+  [ -n "$container" ] && docker rm -f "$container" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+echo "Building image $image..."
+docker build -f gem/lib/interfacets/mruby/build.dockerfile -t "$image" gem
+
+container=$(docker create "$image")
+for f in ruby.js test.wasm test.js; do
+  docker cp "$container:/build/$f" "$tmp/$f"
+done
+
+# Patch: emscripten emits `var _scriptName = import.meta.url` in the browser
+# build. import.meta is not usable once the file is bundled for the frontend,
+# and the value is unused in a SINGLE_FILE build, so pin it to a constant
+# (as the committed ruby.js has always done).
+sed -i "s/var _scriptName = import\.meta\.url/var _scriptName = 'blah'/" "$tmp/ruby.js"
+grep -q "var _scriptName = 'blah'" "$tmp/ruby.js" || { echo "build-wasm: _scriptName patch did not apply" >&2; exit 1; }
+
+install -m 644 "$tmp/ruby.js" frontend/src/ruby.js
+install -m 755 "$tmp/test.wasm" gem/test/wasm/test.wasm
+install -m 644 "$tmp/test.js" gem/test/wasm/test.mjs
+
+echo "Installed:"
+echo "  frontend/src/ruby.js"
+echo "  gem/test/wasm/test.wasm"
+echo "  gem/test/wasm/test.mjs"

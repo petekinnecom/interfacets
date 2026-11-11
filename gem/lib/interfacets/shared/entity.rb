@@ -3,14 +3,32 @@
 module Interfacets
   module Shared
     class Entity
-      include Shared::Validations
-      include EntityDsl
+      include(Shared::Validations)
+      include(EntityDsl)
 
       class << self
-        def inherited(subclass)
+        # An entity's baseline is checkpointed as soon as it is built.
+        # rubocop:disable Style/ArgumentsForwarding, Naming/BlockForwarding
+        def new(*args, **opts, &block)
+          super(*args, **opts, &block).tap(&:checkpoint!)
+        end
+        # rubocop:enable Style/ArgumentsForwarding, Naming/BlockForwarding
+
+        def inherited(subclass) # rubocop:disable Lint/MissingSuper
           subclass.inherit_attributes(self)
 
-          subclass.action(:after_load, accepted_by: :client)
+          # The page load is a request too (the browser's GET): reply-only, so no
+          # role may send it, but its reply runs the `after(:hydrate)` hooks.
+          subclass.action(
+            :hydrate,
+            accepted_by: [],
+            reply_accepted_by: :client
+          )
+          subclass.action(
+            :patch,
+            accepted_by: Entities::Specs::ANY,
+            patch: true
+          )
 
           subclass.accessor(
             :internal_entity_id,
@@ -27,16 +45,47 @@ module Interfacets
               else
                 @interfacets_id = val
               end
-            }
+            },
           )
         end
       end
 
-      attr_reader :store, :parent
+      attr_reader(:store, :parent, :nesting)
       def initialize(store:, nesting:, parent:)
         @store = store
         @parent = parent
         @nesting = nesting
+      end
+
+      def changeset
+        @changeset ||= Entities::Changeset.for(self)
+      end
+
+      def changed?(name = nil)
+        changeset.changed?(name)
+      end
+
+      def checkpoint!
+        if @changeset
+          @changeset.checkpoint!
+        else
+          changeset
+        end
+        self
+      end
+
+      def revert!(name = nil)
+        if name.nil?
+          changeset.revert!
+          errors.clear if respond_to?(:errors)
+          untouched! if respond_to?(:untouched!)
+          reset_submission! if respond_to?(:reset_submission!)
+        else
+          changeset.revert!(name)
+          untouched!(name) if respond_to?(:untouched!)
+          errors.delete(name) if respond_to?(:errors)
+        end
+        self
       end
 
       def record
@@ -44,43 +93,84 @@ module Interfacets
       end
 
       def ==(other)
-        if other.is_a?(Entity)
-          store == other.store
+        store == if other.is_a?(Entity)
+                   other.store
         else
-          store == other
-        end
+          other
+                 end
       end
 
-      def role
+      def entity_role
         if parent.nil?
-          self.class.role
+          self.class.entity_role
         else
-          parent.role
+          parent.entity_role
         end
       end
 
-      def uid
-        [self.class.name, internal_entity_id].join("__")
+      def root
+        parent ? parent.root : self
+      end
+
+      # Called on a freshly built entity (`collection.build` / `reference.build`),
+      # before the attributes passed to `build` are applied. Override it in a
+      # `client_entity` to assign initial values.
+      def on_build; end
+
+      def invalidate!
+        if respond_to?(:on_invalidate)
+          on_invalidate
+        elsif store.respond_to?(:reload)
+          store.reload
+        end
+        @association_handlers = nil
       end
 
       def entity_nesting
-        @entity_nesting ||= (parent&.entity_nesting || []) + [[@nesting, internal_entity_id]]
+        @entity_nesting ||= (
+          parent ? parent.entity_nesting + [[nesting, internal_entity_id]] : ["root"]
+        )
       end
 
       def entity_at(nesting)
         # ignore first entry, cause it's self
-        real_nesting = nesting[1..-1]
+        real_nesting = nesting ? nesting[1..-1] : nil
 
-        if real_nesting.count == 0
+        if real_nesting.nil? || real_nesting.count == 0
           self
         else
-          assoc, internal_entity_id = real_nesting[0]
+          assoc, id_or_internal_id = real_nesting[0]
+          assoc_handler = association(assoc)
 
-          if association(assoc).collection?
-            association(assoc).get.find { _1.internal_entity_id == internal_entity_id }
+          target = (
+            if assoc_handler.collection?
+              identifier = (
+                assoc_handler.spec.respond_to?(:identifier) ? assoc_handler.spec.identifier : :id
+              )
+              target_id_str = id_or_internal_id.to_s
+              return nil if target_id_str.empty?
+
+              assoc_handler.get.find do |item|
+                item.internal_entity_id.to_s == target_id_str || begin
+                  domain_id = (
+                    if item.respond_to?(identifier)
+                      item.send(identifier)
+else
+  (item.respond_to?(:id) ? item.id : nil)
+end
+                  )
+                  !domain_id.nil? && !domain_id.to_s.empty? && domain_id.to_s == target_id_str
+                end
+              end
+                   else
+                     assoc_handler.get
+                   end
+          )
+
+          if target && real_nesting.count > 1
+            target.entity_at(nesting[1..-1])
           else
-            value = association(assoc).get
-            value.internal_entity_id == internal_entity_id ? value : nil
+            target
           end
         end
       end

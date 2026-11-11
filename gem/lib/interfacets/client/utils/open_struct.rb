@@ -73,7 +73,7 @@ unless required
 
     def == other
       return false unless other.kind_of?(OpenStruct)
-      @table == other.table
+      @table == other.to_h
     end
 
     def [] key
@@ -86,15 +86,13 @@ unless required
 
     def eql? other
       return false unless other.kind_of?(OpenStruct)
-      @table.eql?(other.table)
+      @table.eql?(other.to_h)
     end
 
     def hash
       @table.hash
     end
 
-    attr_reader :table
-    protected :table
 
     def method_missing mid, *args
       mname = mid.to_s

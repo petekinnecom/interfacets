@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class InterfacetsController < ApplicationController
   def show
     @facet_json = facet.render
@@ -11,7 +13,10 @@ class InterfacetsController < ApplicationController
   def update
     payload = params.dig(:event, :payload).to_unsafe_hash
 
-    render(json: facet.handle(payload), status: 201)
+    render(
+      json: facet.handle(payload),
+      status: 201
+    )
   end
 
   private
@@ -23,7 +28,10 @@ class InterfacetsController < ApplicationController
         .x
         .interfacets
         .router
-        .call(params.fetch(:facet_path), query: query_params)
+        .call(
+          params.fetch(:facet_path),
+          query: query_params
+        )
     )
   end
 

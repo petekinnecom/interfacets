@@ -1,19 +1,22 @@
 # frozen_string_literal: true
 
-require 'uri'
+require('uri')
 
 module Interfacets
   module Test
     module Js
       module Receivers
         class Url
-          class Handler
+          class Stream
+            attr_reader(:state)
             def initialize(state)
-              @state = state
+              @state = state || {}
             end
 
             def url
-              url_spec = @state.fetch("urlSpec")
+              url_spec = state["urlSpec"]
+              return unless url_spec
+
               base_url = url_spec["url"]
               query_params = url_spec["queryParams"]
 
@@ -25,13 +28,34 @@ module Interfacets
             end
 
             def redirected_url
-              @state.fetch("redirectSpec")
+              state["redirectSpec"] || state["redirectUrlSpec"]
             end
+
+            def rendered_url
+              render_spec = state["renderUrlSpec"] || state["navigateUrlSpec"]
+              return unless render_spec
+
+              base_url = render_spec["url"]
+              query_params = render_spec["queryParams"]
+
+              return base_url if query_params.nil? || query_params.empty?
+
+              uri = URI(base_url)
+              uri.query = URI.encode_www_form(query_params)
+              uri.to_s
+            end
+            alias_method(:navigated_url, :rendered_url)
           end
 
-          attr_reader :server, :name, :response_queue
-          def initialize(name:)
+          attr_reader(:server)
+          attr_reader(
+            :name,
+            :router,
+            :response_queue
+          )
+          def initialize(name:, router: nil)
             @name = name
+            @router = router
             @response_queue = []
           end
 
@@ -43,12 +67,24 @@ module Interfacets
             return if payload.dig("streams", "default").nil?
             return if payload.dig("streams", "default").empty?
 
-            @handler = Handler.new(payload.dig("streams", "default"))
+            default_stream = payload.dig("streams", "default")
+            @handler = Stream.new(default_stream)
+
+            render_spec = default_stream["renderUrlSpec"] || default_stream["navigateUrlSpec"]
+            return unless render_spec && router
+
+            url = render_spec["url"]
+            query_params = render_spec["queryParams"]
+            if query_params && !query_params.empty?
+              uri = URI(url)
+              uri.query = URI.encode_www_form(query_params)
+              url = uri.to_s
+            end
+
+            response_queue << router.call(url).render
           end
 
-          def handler
-            @handler
-          end
+          attr_reader(:handler)
 
           def flush_responses
             response_queue.tap { @response_queue = [] }

@@ -1,4 +1,8 @@
-require "active_support/core_ext/integer/time"
+# frozen_string_literal: true
+
+require(
+  "active_support/core_ext/integer/time"
+)
 
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
@@ -34,7 +38,8 @@ Rails.application.configure do
   config.log_tags = [ :request_id ]
   config.logger   = ActiveSupport::TaggedLogging.logger(STDOUT)
 
-  # Change to "debug" to log everything (including potentially personally-identifiable information!).
+  # Change to "debug" to log everything (including potentially personally-identifiable
+  # information!).
   config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")
 
   # Prevent health checks from clogging up the logs.

@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
-# require_relative "./channels/react"
-
 module Interfacets
   module Test
     module Js
       module Receivers
         class Api
-          attr_reader :router, :name, :response_queue
+          attr_reader(
+            :router,
+            :name,
+            :response_queue
+          )
           def initialize(name:, router:)
             @name = name
             @router = router
@@ -25,17 +27,17 @@ module Interfacets
             return if payload.dig("streams", "default").nil?
             return if payload.dig("streams", "default").empty?
 
-            method = payload.dig("streams", "default", "method")
             url = payload.dig("streams", "default", "url")
 
-
-            if method == "get"
-              response_queue << router.call(url).render
-            else
-              payload
-                .dig("streams", "default", "body", "event", "payload")
-                .then { response_queue << router.call(url).handle(_1) }
-            end
+            payload
+              .dig(
+                "streams",
+                "default",
+                "body",
+                "event",
+                "payload"
+              )
+              .then { response_queue << router.call(url).handle(_1) }
           end
 
           def flush_responses

@@ -5,9 +5,12 @@
 - Collections and Associations
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)
 
 <br/>
 
@@ -61,7 +64,7 @@ end
 entity_base do
   accessor(:name)
   reference(:address) do
-    accessor(:state)
+    accessor(:city)
   end
 end
 
@@ -106,7 +109,8 @@ view do |person|
 
     c.button(
       "Add Phone Number",
-      onClick: -> { person.association(:phone_numbers).build }
+      # You can build via the collection proxy directly or via association proxy:
+      onClick: -> { person.phone_numbers.build(value: "555-0100") }
     )
   end
 end
@@ -125,6 +129,25 @@ server_entity do
 end
 ```
 
+### Accessor Defaults in Base Entities and Associations
+
+Accessors declared on entities and nested associations support a `default:` option. Defaults can be static values or callable Procs:
+
+```ruby
+entity_base do
+  accessor :status, default: "active"
+  accessor :created_at, default: -> { Time.now }
+
+  collection :phone_numbers do
+    accessor :kind, default: "mobile"
+    accessor :primary, default: false
+    accessor :tags, default: -> { [] }
+  end
+end
+```
+
+When an attribute is uninitialized or its value is set to `nil`, it automatically evaluates or falls back to the configured default.
+
 ## Reference with custom handling
 
 If you are not using ActiveRecord (or if you are, but your entity associations don't match up to your ActiveRecord associations) you will need to implement some custom handling on the server-side to ensure that interfacets can correctly serialize attributes as well as merge incoming attributes.
@@ -138,7 +161,7 @@ The same overrides are available for collections.
 entity_base do
   accessor(:name)
   reference(:address) do
-    accessor(:state)
+    accessor(:city)
   end
 end
 
@@ -206,6 +229,22 @@ end
 
 To build a reference on the client, build it through its association object. For example: `entity.association(:address).build`.
 
+### Initial values for built items: `on_build`
+
+A `build` creates an empty entity. To give it initial values, define `on_build` in the `client_entity` of the item's facet (or in the association block). It runs once, right after `collection.build` / `association(:name).build` creates the item, and uses the normal accessor setters:
+
+```ruby
+client_entity do
+  collection(:phone_numbers) do
+    def on_build
+      self.kind = "mobile"
+    end
+  end
+end
+```
+
+Attributes passed to `build(kind: "home")` are applied after `on_build`, so they win. The values from `on_build` and `build` become the item's baseline: the item reports `changed? == false` and shows no validation errors until the user edits it, even if an initial value (such as an empty string) is invalid. `on_build` is not called for existing items or when the client re-wraps entities from a server reply, so it never overwrites real values. Because it is defined in `client_entity`, the server never runs it. `on_build` is a reserved name.
+
 To remove a reference on the client, set it to `nil`. For example: `entity.address = nil`
 
 ### Server side
@@ -215,7 +254,7 @@ In order to create and remove items from associations, we must ensure that the s
 For an association, you can pass a custom `getter`, `setter`, and `builder` callable.
 
 - The `getter`: loads the associated value
-- The `builder`: if needed, invoked to construct a new association object
+- The `builder`: if needed, invoked to construct a new association object (the default builder assumes an ActiveRecord-like store and calls `store.association(name).build`; for Structs, plain objects or any other store, pass `builder:` or saving a new item raises `NoMethodError: undefined method 'association'`)
 - The `setter`: invoked with the existing or newly built record
 
 In order to understand the builder, consider the following scenarios for the `address` reference from the prior examples:
@@ -240,11 +279,11 @@ Interfacets invokes the `getter` which returns `nil`. Interfacets cannot apply t
 
 #### Server value: Address(id: 12), incoming attributes: `{ id: 12, state: "OR" }`
 
-Interfacets invokes the `getter` which returns an Address object with id of 12. Interfacets checks the identifier (`id`) against the incoming attributes. Since they are the same, it simply invokes the relevant setters on the object. The `builder` and `setter` are not invoked.
+Interfacets invokes the `getter` which returns an Address object with id of 12. Interfacets checks the identifier (`id`) against the incoming attributes. Since they are the same, it applies the incoming attributes to that object. The `builder` is not invoked, but the `setter` is still called with the existing object.
 
 #### Server value: Address(id: 12), incoming attributes: `{ id: 99, state: "OR" }`
 
-Interfacets invokes the `getter` which returns an Address object with id of 12. Interfacets checks the `id` against the incoming attributes. Since they are the different, it invokes the `builder`, then `setter`, then finally applies the attributes.
+Interfacets invokes the `getter` which returns an Address object with id of 12. Interfacets checks the `id` against the incoming attributes. Since they are different, it treats the incoming data as a different record: it invokes the `builder` (the existing object is left untouched), applies the attributes to the built object, and finally invokes the `setter` with it. (This only applies when the reference declares an `id` accessor and the client sent an `id`; otherwise the attributes are applied to the existing object.)
 
 #### Server value: Address(id: 12), incoming attributes: `nil`
 
@@ -256,9 +295,9 @@ The concepts are an extension of the ones explained in the "reference" section.
 
 ### Client side
 
-To build a reference on the client, build it through its association object. For example: `entity.association(:phone_numbers).build`.
+To build a new item in a collection on the client, you can call `.build(...)` directly on the collection proxy (e.g. `entity.phone_numbers.build(value: "555-0100")`) or through its association object (`entity.association(:phone_numbers).build(value: "555-0100")`). Both methods accept an optional hash of initial attribute values.
 
-To remove a reference on the client, remove it from the array. For example, `entity.phone_numbers.delete(phone_number)`. (**Note:** this behavior may not always be desired, see a later section for more discussion.)
+To remove an item from a collection on the client, remove it from the array. For example, `entity.phone_numbers.delete(phone_number)`. (**Note:** this behavior may not always be desired, see a later section for more discussion.)
 
 ### Server side
 
@@ -320,6 +359,51 @@ end
 
 ```
 
+## Action Invalidation and Refreshing Collections
+
+When a child entity executes a server action that alters parent collections (e.g. deleting an item, completing a task, or creating a sibling record), the parent or root entity needs to re-query or refresh its state before the response is serialized and returned to the client.
+
+You can declare `invalidates: :parent`, `invalidates: :root`, or `invalidates: [:parent, :root]` on `server_action`:
+
+```ruby
+entity_base do
+  collection(:todos) do
+    accessor(:title)
+    accessor(:completed)
+    server_action(:archive, invalidates: :parent)
+  end
+end
+
+server_entity do
+  # Define an on_invalidate hook to re-query associations before response serialization:
+  def on_invalidate
+    # Re-query or reload collection data
+    @todos = record.todos.active.to_a
+  end
+
+  collection(:todos) do
+    def archive
+      record.update!(archived: true)
+    end
+  end
+end
+```
+
+When `:archive` finishes dispatching on the server:
+1. Interfacets triggers `invalidate!` on the specified target (`:parent` or `:root`).
+2. If the entity implements `on_invalidate`, that method is called.
+3. If `on_invalidate` is not defined but `store.respond_to?(:reload)`, Interfacets reloads the underlying store and resets cached association handlers so the reloaded data is serialized back to the client.
+
+---
+
+## Real-Time Collection Patches & Draft Preservation
+
+When external updates arrive via ActionCable, WebSockets, or polling (a `patch`, or a [`refresh`](9-realtime-patches.md#refreshing-from-the-server-interfacetssharedrefreshable)), Interfacets automatically protects in-flight client drafts:
+- Persisted collection items are reconciled by identifier (`:id`).
+- Unpersisted items created on the client (`id.nil?`) are preserved and retain their relative position within the collection.
+
+See [Real-time Patches](9-realtime-patches.md) for full details on patch merge semantics.
+
 ---
 
 **Tutorials**
@@ -329,6 +413,9 @@ end
 - Collections and Associations
 - [Server Actions](3-server-actions.md)
 - [Validations](4-validations.md)
-- [Mounting](5-mounting.md)
+- [Mounting and Templates](5-mounting-and-templates.md)
 - [Testing](6-testing.md)
 - [Configuring](7-configuring.md)
+- [Changesets](8-changesets.md)
+- [Real-time Patches](9-realtime-patches.md)
+- [PubSub Channels](10-pubsub.md)

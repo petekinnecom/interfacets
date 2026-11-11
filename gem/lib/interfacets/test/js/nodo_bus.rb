@@ -1,10 +1,15 @@
-require "nodo"
+# frozen_string_literal: true
+
+require("nodo")
 
 module Interfacets
   module Test
     module Js
       class NodoBus < Nodo::Core
-        attr_reader :receiver_index, :client_system_json
+        attr_reader(
+          :receiver_index,
+          :client_system_json
+        )
         def initialize(receiver_index:, client_system_json:)
           super()
           @receiver_index = receiver_index
@@ -12,6 +17,7 @@ module Interfacets
         end
 
         def dispatch(channel_id, event)
+          receiver_index.fetch(channel_id) # unknown channels raise KeyError, as on the inline bus
           js_dispatch(channel_id, event)
           render
         end
@@ -49,15 +55,20 @@ module Interfacets
 
           if js_get_logs.any? { _1.fetch("type") == "error" }
             js_get_logs
-            .map { _1.fetch("value") }
-            .then { raise(_1.join("\n")) }
+              .map { _1.fetch("value") }
+              .then { raise(_1.join("\n")) }
           end
         end
 
-        import app: File.join(__dir__, "../../../../test/wasm/app.mjs")
-        import :fs
+        import(
+          app: File.join(
+            __dir__,
+            "../../../../test/wasm/app.mjs"
+          )
+        )
+        import(:fs)
 
-        function :js_init, <<~JS
+        function(:js_init, <<~JS)
           async (config) => {
             global.logs = []
             global.console = {
@@ -79,17 +90,17 @@ module Interfacets
           }
         JS
 
-        function :js_dispatch, <<~JS
+        function(:js_dispatch, <<~JS)
           (channelName, event) => {
             app.dispatch(channelName, event)
           }
         JS
 
-        function :js_get_logs, <<~JS
+        function(:js_get_logs, <<~JS)
           () => global.logs
         JS
 
-        function :js_get_state, <<~JS
+        function(:js_get_state, <<~JS)
           (channelName) => app.getState(channelName)
         JS
       end

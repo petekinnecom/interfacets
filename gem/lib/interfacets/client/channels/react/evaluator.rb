@@ -13,8 +13,7 @@ module Interfacets
           # conflict with other methods
           #
           # for associations, this facet needs to be the relevant one...
-          attr_reader :facet
-
+          attr_reader(:facet)
           def initialize(facet)
             @facet = facet
           end
@@ -23,8 +22,11 @@ module Interfacets
             Shared::Utils.permissive_exec(self, event, &handler)
           end
 
-          def channel(name)
-            System.current_bus.channel(name).builder
+          def channel(name, stream: "default", &block)
+            ch = System.current_bus.channel(name)
+            target = ch.respond_to?(:builder) ? ch.builder(stream.to_s) : ch
+            instance_exec(target, &block) if block
+            target
           end
         end
       end

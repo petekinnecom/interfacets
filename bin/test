@@ -1,7 +1,30 @@
 #!/bin/bash
 
-set -e
+# Runs every suite, then fails if any of them printed a warning (ruby,
+# esbuild, rails deprecations, ...). Output is teed to one shared log.
 
-(cd gem && bundle exec rake test)
-(cd examples/rails_app && bundle exec rake test)
-(cd frontend && npm test)
+set -eo pipefail
+
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+
+run() {
+  local dir=$1; shift
+  # `script` gives the command a pty so it still sees a TTY (live progress,
+  # colour); tee then copies the output into the shared log.
+  (cd "$dir" && script -qefc "$(printf '%q ' "$@")" /dev/null) 2>&1 | tee -a "$log"
+}
+
+run gem bundle exec rake test_parallel
+run gem env NODO=1 bundle exec rake test_parallel
+run examples/rails_app bundle exec rake test
+run test/rails_app bundle exec rails test
+run test/rails_app bundle exec rails test:system
+run frontend npm test
+
+if grep -iE 'warning' "$log" >/dev/null; then
+  echo >&2
+  echo "bin/test: FAILED, warnings were printed:" >&2
+  grep -inE 'warning' "$log" >&2
+  exit 1
+fi

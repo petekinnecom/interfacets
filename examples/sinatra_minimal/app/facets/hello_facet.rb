@@ -1,8 +1,12 @@
-require "ostruct"
+# frozen_string_literal: true
+
+require("ostruct")
 
 class HelloFacet
-  include Interfacets::Shared::Facet
-  include Interfacets::Shared::BasicRoutable
+  include(Interfacets::Shared::Facet)
+  include(
+    Interfacets::Shared::BasicRoutable
+  )
 
   view do |entity|
     render_to(:dom) do |c|
@@ -27,7 +31,12 @@ class HelloFacet
 
   server_entity do
     find do |id, query:|
-      build(self, OpenStruct.new(message: "Welcome to Sinatra + Interfacets!"))
+      build(
+        self,
+        OpenStruct.new(
+          message: "Welcome to Sinatra + Interfacets!"
+        )
+      )
     end
 
     def time

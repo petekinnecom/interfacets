@@ -1,6 +1,6 @@
 {
   "name": "@petekinnecom/interfacets",
-  "version": "0.9.999",
+  "version": "0.99999.0",
   "description": "Node counterpart for interfacets ruby gem",
   "homepage": "https://github.com/petekinnecom/interfacets#readme",
   "bugs": {
@@ -10,10 +10,15 @@
     "type": "git",
     "url": "git+https://github.com/petekinnecom/interfacets.git"
   },
-  "license": "MIT",
+  "license": "WTFPL",
   "author": "petekinnecom",
   "type": "module",
   "main": "./src/index.js",
+  "files": [
+    "src",
+    "!src/**/*.test.js",
+    "!src/**/*.test.jsx"
+  ],
   "exports": {
     ".": "./src/index.js",
     "./core": "./src/core.js",

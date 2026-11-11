@@ -1,9 +1,11 @@
+# frozen_string_literal: true
+
 module Facets
   module Users
     class Show < ApplicationFacet
       view do |user|
         render_to(:url) do |url|
-          url.path(user.api_path)
+          url.path(user.api_path) if user.api_path
         end
 
         render_to(:dom) do |d|
